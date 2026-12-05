@@ -1,0 +1,6 @@
+{
+  "name": "Labyrinth of Lore",
+  "description": "A 3D endless maze runner and educational quiz game inspired by Temple Run and Ra.One, featuring adaptive curriculum challenges from Class 1 to College.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
