@@ -43,6 +43,24 @@ export default defineConfig(() => {
       hmr: process.env.DISABLE_HMR !== 'true',
       // Disable file watching when DISABLE_HMR is true to save CPU during agent edits.
       watch: process.env.DISABLE_HMR === 'true' ? null : {},
+      allowedHosts: [
+        'localhost',
+        '127.0.0.1',
+        '.onrender.com',
+        '.run.app',
+        ...(process.env.RENDER_EXTERNAL_HOSTNAME
+          ? [process.env.RENDER_EXTERNAL_HOSTNAME]
+          : []),
+        ...(() => {
+          try {
+            return process.env.APP_URL && process.env.APP_URL !== 'MY_APP_URL'
+              ? [new URL(process.env.APP_URL).hostname]
+              : [];
+          } catch {
+            return [];
+          }
+        })(),
+      ],
     },
   };
 });

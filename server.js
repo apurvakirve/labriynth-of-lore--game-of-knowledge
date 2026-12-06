@@ -1,5 +1,6 @@
 import "dotenv/config";
 import express from "express";
+import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
 import { GoogleGenAI, ThinkingLevel, Type } from "@google/genai";
@@ -196,7 +197,13 @@ Rules:
     }
   });
 
-  if (process.env.NODE_ENV !== "production") {
+  const distDir = path.resolve(__dirname, "dist");
+  const hasBuiltDist = fs.existsSync(path.resolve(distDir, "index.html"));
+  const serveProductionBuild =
+    process.env.NODE_ENV === "production" ||
+    (Boolean(process.env.RENDER) && hasBuiltDist);
+
+  if (!serveProductionBuild) {
     const { createServer: createViteServer } = await import("vite");
     const vite = await createViteServer({
       server: { middlewareMode: true },
@@ -204,7 +211,6 @@ Rules:
     });
     app.use(vite.middlewares);
   } else {
-    const distDir = path.resolve(__dirname, "dist");
     app.use(express.static(distDir));
     app.get("*", (_req, res) => {
       res.sendFile(path.resolve(distDir, "index.html"));
