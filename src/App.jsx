@@ -13,15 +13,20 @@ import { soundEngine } from "./game/soundEngine.js";
 
 const INITIAL_HUD = {
   phase: "TITLE",
-  hp: 5,
-  maxHp: 5,
+  hp: 100,
+  maxHp: 100,
+  hpPercent: 100,
   hasShield: false,
-  weaponPower: 20,
-  spellTier: 1,
-  spellTierName: "Blue Energy Bolt",
+  weaponPower: 24,
+  bladeRank: 1,
+  bladeRankName: "Tempered Silver",
+  adrenaline: 0,
+  monsterDamageBonus: 0,
+  monsterHitDamage: 22,
   comboMultiplier: 1,
   crystals: 0,
   demonsDefeated: 0,
+  demonsRemaining: 0,
   districtsExplored: 1,
   districtName: "Heritage Bazaar",
   objectiveText: "Open the Shrine Chest",
@@ -34,11 +39,12 @@ const INITIAL_HUD = {
   slashComboStep: 0,
   canRespawnCheckpoint: false,
   checkpointLabel: null,
+  combatCallout: null,
   nearestDemon: null,
   activeQuiz: null,
   miniMap: null,
   bannerMessage: null,
-  bannerTone: "cyan",
+  bannerTone: "gold",
   mistakes: [],
 };
 
@@ -122,7 +128,7 @@ export default function App() {
   const selectionLabel = formatSelectionBadge(selection);
 
   return (
-    <div className="relative w-full h-full overflow-hidden bg-[#070b17]">
+    <div className="relative w-full h-full overflow-hidden bg-[#0f0c0a]">
       <div
         ref={canvasMountRef}
         className="fixed inset-0 z-0"
@@ -157,10 +163,6 @@ export default function App() {
           onJump={() => engineRef.current?.jump()}
           onDuckHold={(active) => engineRef.current?.setDuck(active)}
           onSlash={() => engineRef.current?.swordSlash()}
-          onCastHold={(active) => {
-            if (active) engineRef.current?.castSpell();
-            engineRef.current?.setMovementInput("castHold", active);
-          }}
           onOpenChest={() => engineRef.current?.openNearbyChest()}
           onAnswerQuiz={(idx) => engineRef.current?.answerQuiz(idx)}
         />

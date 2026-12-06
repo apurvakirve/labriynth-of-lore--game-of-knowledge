@@ -1237,7 +1237,7 @@ export class QuestionDeck {
       source: "offline",
     }));
 
-    const topicLower = selection.focusTopic.trim().toLowerCase();
+    const topicLower = (selection?.focusTopic || "").trim().toLowerCase();
     let prioritizedOffline = shuffleArray(offlineBucket);
 
     if (topicLower) {

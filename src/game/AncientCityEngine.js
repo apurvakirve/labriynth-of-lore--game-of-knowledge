@@ -1,16 +1,14 @@
 import * as THREE from "three";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
-import { getSpellTierName, getTierTuning } from "../data/curriculum.js";
+import { getBladeRankName, getTierTuning } from "../data/curriculum.js";
 import { QuestionDeck } from "../data/questionBank.js";
 import {
   buildCheckpointPadMesh,
   buildCityBuilding,
   buildCollectibleMesh,
-  buildDemonProjectileMesh,
   buildDemonRig,
   buildLanternMesh,
   buildOldWorldArchway,
-  buildPlayerSpellMesh,
   buildPortalArchwayMesh,
   buildRunnerRig,
   buildSignpostMesh,
@@ -42,7 +40,7 @@ const DISTRICT_THEMES = [
     fogHex: 0x12151f,
     wallTint: 0xffffff,
     floorTint: 0xffffff,
-    portalBlessing: "G.One Gauntlet Surge (+15 PWR)",
+    portalBlessing: "Silver Blade Temper (+15 PWR)",
     routes: [
       { col: 1, row: 2, routeName: "West Spice Bazaar" },
       { col: 4, row: 2, routeName: "Grand Central Boulevard" },
@@ -110,7 +108,7 @@ const DISTRICT_THEMES = [
     fogHex: 0x1e1015,
     wallTint: 0xf4c393,
     floorTint: 0xf0cfa0,
-    portalBlessing: "Citadel Aegis (H.A.R.T. Shield)",
+    portalBlessing: "Citadel Aegis (Iron Shield)",
     routes: [
       { col: 1, row: 2, routeName: "West Citadel Cloister" },
       { col: 4, row: 4, routeName: "Inner Cloister Loop" },
@@ -265,7 +263,6 @@ export class AncientCityEngine {
       sprintHold: false,
       sprintToggle: false,
       duckHold: false,
-      castHold: false,
     };
 
     this.analogMove = 0;
@@ -293,18 +290,23 @@ export class AncientCityEngine {
     this.duckTimer = 0;
     this.walkAnimTime = 0;
     this.stepAccum = 0;
-    this.castCooldown = 0;
     this.slashCooldown = 0;
     this.slashAnimTimer = 0;
     this.slashComboStep = 0;
     this.slashComboResetTimer = 0;
 
-    this.hp = 5;
-    this.maxHp = 5;
+    this.hp = 100;
+    this.maxHp = 100;
     this.invulnTimer = 0;
     this.shakeTimer = 0;
     this.hasShield = false;
-    this.weaponPower = 20;
+    this.weaponPower = 24;
+    this.monsterDamageBonus = 0;
+    this.adrenaline = 0;
+    this.hitstopTimer = 0;
+    this.dodgeEvadeTimer = 0;
+    this.dodgeCooldown = 0;
+    this.chestPerfectTrack = true;
     this.comboMultiplier = 1;
     this.crystals = 0;
     this.demonsDefeated = 0;
@@ -317,13 +319,15 @@ export class AncientCityEngine {
     this.mistakes = [];
 
     this.bannerMessage = null;
-    this.bannerTone = "cyan";
+    this.bannerTone = "gold";
     this.bannerTimer = 0;
+    this.combatCallout = null;
+    this.combatCalloutTimer = 0;
 
     this.districts = [];
-    this.playerSpells = [];
-    this.demonProjectiles = [];
     this.particles = [];
+    this.particleGeo = new THREE.OctahedronGeometry(0.13, 0);
+    this.particleMats = new Map();
     this.lanterns = [];
 
     this._initScene();
@@ -479,12 +483,6 @@ export class AncientCityEngine {
         case "Control":
           this.input.duckHold = true;
           break;
-        case "f":
-        case "F":
-          e.preventDefault();
-          if (!e.repeat) this.castSpell();
-          this.input.castHold = true;
-          break;
         case "j":
         case "J":
         case "q":
@@ -533,10 +531,6 @@ export class AncientCityEngine {
         case "Control":
           this.input.duckHold = false;
           break;
-        case "f":
-        case "F":
-          this.input.castHold = false;
-          break;
         default:
           break;
       }
@@ -580,16 +574,11 @@ export class AncientCityEngine {
     this._onWindowPointerUp = (e) => {
       if (!this.pointerSteer.active || e.pointerId !== this.pointerSteer.pointerId) return;
       const shouldAct = !this.pointerSteer.moved && this.phase === "EXPLORE";
-      const btn = this.pointerSteer.button;
       this.pointerSteer.active = false;
       this.pointerSteer.pointerId = null;
       this.pointerSteer.moved = false;
       if (shouldAct) {
-        if (btn === 2) {
-          this.castSpell();
-        } else {
-          this.swordSlash();
-        }
+        this.swordSlash();
       }
     };
 
@@ -623,7 +612,6 @@ export class AncientCityEngine {
     this.input.right = false;
     this.input.sprintHold = false;
     this.input.duckHold = false;
-    this.input.castHold = false;
     this.analogMove = 0;
     this.analogTurn = 0;
     this.turnRamp = 0;
@@ -656,8 +644,37 @@ export class AncientCityEngine {
   setDuck(active) {
     soundEngine.unlock();
     this.input.duckHold = active;
-    if (active) {
-      this.duckTimer = Math.max(this.duckTimer, 0.9);
+    if (active && this.phase === "EXPLORE") {
+      this.duckTimer = Math.max(this.duckTimer, 0.72);
+      if (this.dodgeCooldown <= 0 && this.isGrounded) {
+        this.dodgeEvadeTimer = 0.30;
+        this.dodgeCooldown = 0.52;
+
+        // Crisp Witcher evade step in movement direction (or lateral dodge)
+        const keyMove = (this.input.forward ? 1 : 0) - (this.input.backward ? 1 : 0);
+        const keyTurn = (this.input.left ? 1 : 0) - (this.input.right ? 1 : 0);
+        const moveAmt = THREE.MathUtils.clamp(keyMove + this.analogMove, -1, 1);
+        const strafeAmt = THREE.MathUtils.clamp(-keyTurn - this.analogTurn, -1, 1);
+        const fwdX = -Math.sin(this.playerYaw);
+        const fwdZ = -Math.cos(this.playerYaw);
+        const rightX = Math.cos(this.playerYaw);
+        const rightZ = -Math.sin(this.playerYaw);
+
+        let dashDirX = fwdX * (Math.abs(moveAmt) > 0.15 ? moveAmt : -0.75) + rightX * strafeAmt;
+        let dashDirZ = fwdZ * (Math.abs(moveAmt) > 0.15 ? moveAmt : -0.75) + rightZ * strafeAmt;
+        const dashLen = Math.hypot(dashDirX, dashDirZ) || 1;
+        dashDirX /= dashLen;
+        dashDirZ /= dashLen;
+
+        const steps = 4;
+        const stepDist = 1.45 / steps;
+        for (let i = 0; i < steps; i++) {
+          const nx = this.playerX + dashDirX * stepDist;
+          const nz = this.playerZ + dashDirZ * stepDist;
+          if (this._isWalkable(nx, this.playerZ)) this.playerX = nx;
+          if (this._isWalkable(this.playerX, nz)) this.playerZ = nz;
+        }
+      }
       soundEngine.playSlide();
     }
   }
@@ -669,20 +686,54 @@ export class AncientCityEngine {
       this.playerVy = 11.8;
       this.isGrounded = false;
       this.duckTimer = 0;
+      this.dodgeEvadeTimer = 0;
       this.input.duckHold = false;
       soundEngine.playJump();
     }
   }
 
+  _getDemonDamage(d) {
+    const base =
+      d.archetype === "DUELIST"
+        ? 30
+        : d.archetype === "BERSERKER"
+          ? 25
+          : d.archetype === "SENTINEL"
+            ? 22
+            : 18;
+    const depthBonus = Math.min(10, (d.districtIndex || 0) * 2);
+    return base + depthBonus + this.monsterDamageBonus;
+  }
+
+  _showCombatCallout(text, duration = 1.5) {
+    this.combatCallout = text;
+    this.combatCalloutTimer = duration;
+  }
+
   _defeatDemon(d) {
     if (d.dead) return;
     d.dead = true;
+    d.rig.telegraphRing.visible = false;
     d.rig.root.visible = false;
     this.demonsDefeated += 1;
-    this.crystals += d.isCursed ? 50 : d.archetype === "SENTINEL" ? 40 : 30;
+    this.crystals += d.isCursed ? 55 : d.archetype === "SENTINEL" ? 45 : 35;
     soundEngine.playDemonExplosion();
     this._spawnBurst(d.x, 1.6, d.z, 0xf59e0b, 24);
-    this._showBanner(`${d.label} Slain!`, "gold", 2.0);
+
+    // Check if the entire district has been cleared of monsters
+    const dist = this.districts.find((item) => item.index === d.districtIndex);
+    if (dist && dist.demons.every((dm) => dm.dead)) {
+      this.crystals += 50;
+      this.weaponPower += 5;
+      this._syncRunnerWeaponVisuals();
+      this._showBanner(
+        `${dist.theme.name} Cleared! +50 Gold & +5 Blade PWR`,
+        "gold",
+        2.5,
+      );
+    } else {
+      this._showBanner(`${d.label} Slain!`, "gold", 1.8);
+    }
   }
 
   swordSlash() {
@@ -690,11 +741,23 @@ export class AncientCityEngine {
     if (this.phase !== "EXPLORE") return;
     if (this.slashCooldown > 0) return;
 
-    this.slashComboStep = (this.slashComboStep % 3) + 1;
-    this.slashComboResetTimer = 1.45;
-    this.slashCooldown = this.slashComboStep === 3 ? 0.34 : 0.23;
-    this.slashAnimTimer = 0.24;
-    soundEngine.playSwordSlash(this.slashComboStep);
+    const isWhirlwind = this.adrenaline >= 100;
+    if (isWhirlwind) {
+      this.adrenaline = 0;
+      this.slashComboStep = 3;
+      this.slashComboResetTimer = 1.45;
+      this.slashCooldown = 0.34;
+      this.slashAnimTimer = 0.30;
+      soundEngine.playWhirlwindSlash();
+      this._showCombatCallout("WHIRLWIND SILVER CLEAVE!", 1.6);
+      this._spawnBurst(this.playerX, 1.25, this.playerZ, 0xfde68a, 18);
+    } else {
+      this.slashComboStep = (this.slashComboStep % 3) + 1;
+      this.slashComboResetTimer = 1.45;
+      this.slashCooldown = this.slashComboStep === 3 ? 0.34 : 0.23;
+      this.slashAnimTimer = 0.24;
+      soundEngine.playSwordSlash(this.slashComboStep);
+    }
 
     // Auto-face nearest visible demon within 4.6m in front/side and step-in slightly
     let forwardX = -Math.sin(this.playerYaw);
@@ -736,151 +799,122 @@ export class AncientCityEngine {
       }
     }
 
-    // Witcher Blade Parry: deflect nearby incoming demon projectiles
-    let parriedBolt = false;
-    for (let i = this.demonProjectiles.length - 1; i >= 0; i--) {
-      const dp = this.demonProjectiles[i];
-      if (Math.hypot(dp.x - this.playerX, dp.z - this.playerZ) < 2.75) {
-        this._spawnBurst(dp.x, dp.y, dp.z, 0x7dd3fc, 12);
-        this.scene.remove(dp.mesh);
-        this.demonProjectiles.splice(i, 1);
-        parriedBolt = true;
-      }
-    }
-    if (parriedBolt) {
-      this.crystals += 5;
-      soundEngine.playSwordParry();
-      this._showBanner("Bolt Deflected! (+5 Crystals)", "cyan", 1.3);
-    }
-
-    const tier = this._getSpellTier();
-    const tierScale = tier === 3 ? 1.38 : tier === 2 ? 1.18 : 1.0;
-    const comboScale = this.slashComboStep === 3 ? 1.75 : this.slashComboStep === 2 ? 1.38 : 1.25;
-    const baseSwordDmg = Math.round(this.weaponPower * comboScale * tierScale);
+    const bladeRank = this._getBladeRank();
+    const rankScale = bladeRank === 3 ? 1.32 : bladeRank === 2 ? 1.16 : 1.0;
+    const comboScale = isWhirlwind
+      ? 1.85
+      : this.slashComboStep === 3
+        ? 1.42
+        : this.slashComboStep === 2
+          ? 1.08
+          : 0.88;
+    const baseSwordDmg = Math.max(5, Math.round(this.weaponPower * comboScale * rankScale));
 
     let hitAny = false;
+    const hitRadius = isWhirlwind ? 4.2 : 3.45;
     for (const dist of this.districts) {
       for (const d of dist.demons) {
         if (d.dead) continue;
         const dx = d.x - this.playerX;
         const dz = d.z - this.playerZ;
         const distLen = Math.hypot(dx, dz);
-        if (distLen > 3.35) continue;
+        if (distLen > hitRadius) continue;
 
         const dot = distLen > 0.05 ? (forwardX * dx + forwardZ * dz) / distLen : 1;
-        if (dot < 0.18) continue;
+        if (!isWhirlwind && dot < 0.16) continue;
         if (!this._hasLineOfSight(this.playerX, this.playerZ, d.x, d.z)) continue;
 
         hitAny = true;
 
-        // Sentinel Shield Guard interaction
-        if (d.archetype === "SENTINEL" && d.isGuarding && this.slashComboStep < 3) {
-          const chipDmg = Math.max(4, Math.round(baseSwordDmg * 0.35));
+        // Check if player flanked behind Sentinel's shield
+        const demonFwdX = Math.sin(d.rig.root.rotation.y);
+        const demonFwdZ = Math.cos(d.rig.root.rotation.y);
+        const toPlayerNormX = distLen > 0.05 ? (this.playerX - d.x) / distLen : 0;
+        const toPlayerNormZ = distLen > 0.05 ? (this.playerZ - d.z) / distLen : 1;
+        const playerInFrontOfDemon = demonFwdX * toPlayerNormX + demonFwdZ * toPlayerNormZ > -0.15;
+
+        // Sentinel Shield Guard interaction (front blocked on Combo 1/2 unless Whirlwind or Flanking)
+        if (
+          d.archetype === "SENTINEL" &&
+          d.isGuarding &&
+          playerInFrontOfDemon &&
+          !isWhirlwind &&
+          this.slashComboStep < 3
+        ) {
+          const chipDmg = Math.max(2, Math.round(baseSwordDmg * 0.25));
           d.hp = Math.max(0, d.hp - chipDmg);
           d.hitFlash = 0.12;
           soundEngine.playSwordHit(true);
           this._spawnBurst(d.x, 1.45, d.z, 0xfbbf24, 10);
-          this._showBanner("Blocked by Shield! Land 3rd Heavy Slash or Sign!", "cyan", 1.4);
+          this._showCombatCallout(`SHIELDED · -${chipDmg}`, 1.2);
+          this._showBanner("Blocked! Land 3rd Heavy Slash or Flank Behind!", "gold", 1.5);
         } else {
-          if (d.archetype === "SENTINEL" && d.isGuarding) {
-            d.isGuarding = false;
-            d.staggerTimer = 1.2;
+          const wasWindup = d.windupTimer > 0.05;
+          const isHeavyOrWhirlwind = isWhirlwind || this.slashComboStep === 3;
+          // Berserker has Unstoppable Rage poise on windup against light hits
+          const breaksPoise =
+            isHeavyOrWhirlwind || (wasWindup && d.archetype !== "BERSERKER");
+
+          let finalDmg = baseSwordDmg;
+          if (d.archetype === "SENTINEL" && d.isGuarding && (isHeavyOrWhirlwind || !playerInFrontOfDemon)) {
+            if (isHeavyOrWhirlwind) {
+              d.isGuarding = false;
+              d.staggerTimer = 1.55;
+              this.hitstopTimer = 0.045;
+              soundEngine.playSwordParry();
+              this._showCombatCallout(`SHIELD SHATTERED · -${finalDmg}`, 1.4);
+              this._showBanner("Sentinel Shield Shattered!", "gold", 1.5);
+            } else {
+              finalDmg = Math.round(baseSwordDmg * 1.2);
+              soundEngine.playSwordHit(false);
+              this._showCombatCallout(`FLANK STRIKE · -${finalDmg}`, 1.2);
+            }
+          } else if (wasWindup && breaksPoise) {
+            finalDmg = Math.round(baseSwordDmg * 1.25);
+            this.adrenaline = Math.min(100, this.adrenaline + 25);
+            this.hitstopTimer = 0.045;
             soundEngine.playSwordParry();
-            this._showBanner("Shield Shattered!", "gold", 1.5);
+            this._showCombatCallout(`COUNTER-PARRY! · -${finalDmg}`, 1.4);
+            this._showBanner("Counter-Parry! Staggered!", "gold", 1.3);
           } else {
             soundEngine.playSwordHit(false);
+            this._showCombatCallout(`-${finalDmg}`, 0.9);
           }
 
-          d.hp = Math.max(0, d.hp - baseSwordDmg);
+          if (!isWhirlwind) {
+            this.adrenaline = Math.min(100, this.adrenaline + 14);
+          }
+          d.hp = Math.max(0, d.hp - finalDmg);
           d.hitFlash = 0.16;
-          this._spawnBurst(d.x, 1.5, d.z, 0xbae6fd, 14);
+          this._spawnBurst(d.x, 1.5, d.z, 0xfef3c7, 14);
 
-          // Interrupt early demon windups & apply light knockback on 3rd heavy hit
-          if (d.windupTimer > 0.18 || this.slashComboStep === 3) {
+          if (breaksPoise) {
             d.windupTimer = 0;
+            d.rig.telegraphRing.visible = false;
             d.combatState = "STAGGER";
-            d.staggerTimer = Math.max(d.staggerTimer, this.slashComboStep === 3 ? 0.75 : 0.42);
+            d.staggerTimer = Math.max(d.staggerTimer, isHeavyOrWhirlwind ? 0.9 : 0.6);
             const nx = distLen > 0.05 ? dx / distLen : forwardX;
             const nz = distLen > 0.05 ? dz / distLen : forwardZ;
-            const kx = d.x + nx * 0.65;
-            const kz = d.z + nz * 0.65;
-            if (this._isWalkable(kx, d.z)) d.x = kx;
-            if (this._isWalkable(d.x, kz)) d.z = kz;
+            const kx = d.x + nx * 0.7;
+            const kz = d.z + nz * 0.7;
+            if (this._isWalkableDemon(kx, d.z)) d.x = kx;
+            if (this._isWalkableDemon(d.x, kz)) d.z = kz;
             d.rig.root.position.set(d.x, 0, d.z);
           }
         }
 
         if (d.hp <= 0) {
+          if (isWhirlwind) {
+            this.hp = Math.min(this.maxHp, this.hp + 10);
+          }
           this._defeatDemon(d);
         }
       }
     }
 
-    if (hitAny || parriedBolt) {
+    if (hitAny || isWhirlwind) {
       this._emitHud(true);
     }
-  }
-
-  castSpell() {
-    soundEngine.unlock();
-    if (this.phase !== "EXPLORE") return;
-    if (this.castCooldown > 0) return;
-
-    const tier = this._getSpellTier();
-    this.castCooldown = tier === 3 ? 0.22 : 0.26;
-    soundEngine.playSpellBlast();
-
-    const mesh = buildPlayerSpellMesh(tier);
-    const forwardX = -Math.sin(this.playerYaw);
-    const forwardZ = -Math.cos(this.playerYaw);
-
-    // Subtle cone aim-assist toward visible demons within +/-28 deg of facing
-    let aimX = forwardX;
-    let aimZ = forwardZ;
-    let bestScore = -Infinity;
-    for (const dist of this.districts) {
-      for (const d of dist.demons) {
-        if (d.dead) continue;
-        const dx = d.x - this.playerX;
-        const dz = d.z - this.playerZ;
-        const len = Math.hypot(dx, dz);
-        if (len < 0.5 || len > 18) continue;
-        const nx = dx / len;
-        const nz = dz / len;
-        const dot = forwardX * nx + forwardZ * nz;
-        if (dot >= 0.88 && this._hasLineOfSight(this.playerX, this.playerZ, d.x, d.z)) {
-          const score = dot - len * 0.01;
-          if (score > bestScore) {
-            bestScore = score;
-            aimX = nx;
-            aimZ = nz;
-          }
-        }
-      }
-    }
-
-    mesh.position.set(
-      this.playerX + aimX * 0.85,
-      this.playerY + (this._isDucking() ? 0.75 : 1.28),
-      this.playerZ + aimZ * 0.85,
-    );
-    mesh.rotation.y = Math.atan2(-aimX, -aimZ);
-    this.scene.add(mesh);
-
-    const damage = Math.round(
-      this.weaponPower * (tier === 3 ? 1.5 : tier === 2 ? 1.25 : 1.0),
-    );
-    this.playerSpells.push({
-      mesh,
-      x: mesh.position.x,
-      y: mesh.position.y,
-      z: mesh.position.z,
-      vx: aimX * 30,
-      vz: aimZ * 30,
-      damage,
-      life: 1.4,
-      tier,
-    });
   }
 
   openNearbyChest() {
@@ -902,9 +936,10 @@ export class AncientCityEngine {
     this._resetInputs();
     const chest = this.nearbyChest;
     chest.opened = true;
+    this.chestPerfectTrack = true;
     soundEngine.playChestOpen();
 
-    const lid = chest.mesh.getObjectByName("chestLid");
+    const lid = chest.mesh.userData?.refs?.lid;
     if (lid) {
       lid.position.y = 1.5;
       lid.rotation.x = -0.4;
@@ -934,21 +969,29 @@ export class AncientCityEngine {
     if (step === 1) {
       if (isCorrect) {
         this.comboMultiplier = Math.min(this.comboMultiplier + 1, 5);
-        const gain = 25 + (this.comboMultiplier - 1) * 5;
+        const gain = 20 + (this.comboMultiplier - 1) * 5;
         this.weaponPower += gain;
         this.crystals += 20;
         soundEngine.playQuizCorrect();
-        this._showBanner(`Gauntlet Charged! +${gain} Weapon Power`, "cyan", 2.2);
+        this._showBanner(`Silver Blade Tempered! +${gain} Weapon Power`, "gold", 2.2);
       } else {
+        this.chestPerfectTrack = false;
+        const loss = 8;
+        this.weaponPower = Math.max(8, this.weaponPower - loss);
+        this.monsterDamageBonus = Math.min(24, this.monsterDamageBonus + 8);
         this.comboMultiplier = 1;
         this.mistakes.push({
           question,
           chosenIndex: optionIndex,
-          quizPhase: "Quiz 1 · Weapon Power-Up",
+          quizPhase: "Quiz 1 · Blade Tempering",
           districtAt: chest.districtIndex + 1,
         });
         soundEngine.playQuizWrong();
-        this._showBanner("Power-Up Missed · Combo Reset", "red", 2.0);
+        this._showBanner(
+          `Wrong Answer! Weapon -${loss} PWR (${this.weaponPower}) · Monster Hit +${this.monsterDamageBonus}%`,
+          "red",
+          2.7,
+        );
       }
 
       this._syncRunnerWeaponVisuals();
@@ -967,26 +1010,34 @@ export class AncientCityEngine {
       return;
     }
 
-    // Quiz 2: District Gate & Portal Unlock
+    // Quiz 2: District Gate & Portal Unlock (player always moves forward)
     if (isCorrect) {
       this.comboMultiplier = Math.min(this.comboMultiplier + 1, 5);
       this.crystals += 25;
+      let bonusText = "";
+      if (this.chestPerfectTrack && this.hp < this.maxHp) {
+        this.hp = Math.min(this.maxHp, this.hp + 12);
+        bonusText = " · +12% Scholar Heal";
+      }
       soundEngine.playGateUnlock(true);
       if (district) {
         this._unlockDistrictGate(district, true);
         this._openDistrictPortal(district);
       }
       this._showBanner(
-        `Golden Avenue & ${district?.theme?.name || "District"} Portal Open!`,
+        `Golden Avenue & ${district?.theme?.name || "District"} Portal Open!${bonusText}`,
         "gold",
         2.9,
       );
     } else {
+      const loss = 6;
+      this.weaponPower = Math.max(8, this.weaponPower - loss);
+      this.monsterDamageBonus = Math.min(24, this.monsterDamageBonus + 8);
       this.comboMultiplier = 1;
       this.mistakes.push({
         question,
         chosenIndex: optionIndex,
-        quizPhase: "Quiz 2 · District Gate Unlock",
+        quizPhase: "Quiz 2 · Gate & Portal Trial",
         districtAt: chest.districtIndex + 1,
       });
       soundEngine.playGateUnlock(false);
@@ -994,7 +1045,12 @@ export class AncientCityEngine {
         this._unlockDistrictGate(district, false);
         this._openDistrictPortal(district);
       }
-      this._showBanner("Cursed Catacomb & Portal Open · Fight Past Warden!", "red", 2.9);
+      this._syncRunnerWeaponVisuals();
+      this._showBanner(
+        `Wrong Answer! Weapon -${loss} PWR · Monster Hit +${this.monsterDamageBonus}% · Cursed Path & Portal Open!`,
+        "red",
+        3.1,
+      );
     }
 
     this.activeQuiz = null;
@@ -1027,7 +1083,6 @@ export class AncientCityEngine {
     this.playerYaw = 0;
     this.isGrounded = true;
     this.duckTimer = 0;
-    this.castCooldown = 0;
     this.slashCooldown = 0;
     this.slashAnimTimer = 0;
     this.slashComboStep = 0;
@@ -1038,7 +1093,15 @@ export class AncientCityEngine {
     this.invulnTimer = 0;
     this.shakeTimer = 0;
     this.hasShield = false;
-    this.weaponPower = 20;
+    this.weaponPower = 24;
+    this.monsterDamageBonus = 0;
+    this.adrenaline = 0;
+    this.hitstopTimer = 0;
+    this.dodgeEvadeTimer = 0;
+    this.dodgeCooldown = 0;
+    this.chestPerfectTrack = true;
+    this.combatCallout = null;
+    this.combatCalloutTimer = 0;
     this.comboMultiplier = 1;
     this.crystals = 0;
     this.demonsDefeated = 0;
@@ -1069,11 +1132,6 @@ export class AncientCityEngine {
     soundEngine.unlock();
     this._resetInputs();
 
-    for (const dp of this.demonProjectiles) this.scene.remove(dp.mesh);
-    this.demonProjectiles = [];
-    for (const sp of this.playerSpells) this.scene.remove(sp.mesh);
-    this.playerSpells = [];
-
     this.phase = "EXPLORE";
     this.playerX = this.activeCheckpoint.x;
     this.playerY = 0;
@@ -1082,7 +1140,11 @@ export class AncientCityEngine {
     this.playerYaw = this.activeCheckpoint.yaw;
     this.isGrounded = true;
     this.duckTimer = 0;
-    this.hp = Math.min(this.maxHp, 3);
+    this.dodgeEvadeTimer = 0;
+    this.hitstopTimer = 0;
+    this.activeQuiz = null;
+    this.nearbyChest = null;
+    this.hp = 75;
     this.invulnTimer = 2.2;
     this.shakeTimer = 0;
     this.currentDistrictIndex = this.activeCheckpoint.districtIndex;
@@ -1092,7 +1154,7 @@ export class AncientCityEngine {
     soundEngine.playCheckpoint();
     this._syncRunnerWeaponVisuals();
     this._showBanner(
-      `Resumed at Checkpoint · ${this.activeCheckpoint.routeName}`,
+      `Resumed at Checkpoint · 75% Vitality · ${this.activeCheckpoint.routeName}`,
       "cyan",
       2.6,
     );
@@ -1479,26 +1541,32 @@ export class AncientCityEngine {
 
     // Traps, Coins & Patrolling Demons along Street Sectors
     const midStreets = streetCells.filter((s) => s.r >= 3 && s.r <= 6);
+    let trapCell = null;
     if (midStreets.length > 0) {
-      const tCell = midStreets[Math.floor(midStreets.length / 3)];
+      trapCell = midStreets[Math.floor(midStreets.length / 3)];
       const trapKind = districtIndex % 2 === 0 ? "HANGING_BLADE" : "FLOOR_TRAP";
       const tMesh = buildTrapMesh(trapKind, false);
-      tMesh.position.set(tCell.cx, 0, tCell.cz);
+      tMesh.position.set(trapCell.cx, 0, trapCell.cz);
       group.add(tMesh);
       traps.push({
         mesh: tMesh,
         kind: trapKind,
-        x: tCell.cx,
-        z: tCell.cz,
+        x: trapCell.cx,
+        z: trapCell.cz,
         halfW: 2.3,
         halfD: 0.72,
         cooldown: 0,
       });
     }
 
-    // Spawn 2 Distinct Close-Combat Demon Archetypes along separate branches (never overlapping start!)
-    const westGuardCell = midStreets.find((s) => s.c <= 2) || streetCells.find((s) => s.c <= 2);
-    const eastGuardCell = midStreets.find((s) => s.c >= 6) || streetCells.find((s) => s.c >= 6);
+    // Spawn 2 Distinct Close-Combat Demon Archetypes along separate branches (never on trap or overlapping start!)
+    const nonTrapMid = midStreets.filter(
+      (s) => !trapCell || s.r !== trapCell.r || s.c !== trapCell.c,
+    );
+    const westGuardCell =
+      nonTrapMid.find((s) => s.c <= 2) || streetCells.find((s) => s.c <= 2);
+    const eastGuardCell =
+      nonTrapMid.find((s) => s.c >= 6) || streetCells.find((s) => s.c >= 6);
     const guardCells = [westGuardCell, eastGuardCell].filter(Boolean);
 
     const makeDemonEntry = ({
@@ -1518,6 +1586,7 @@ export class AncientCityEngine {
         rig,
         archetype,
         traitTag,
+        districtIndex,
         x: cell.cx,
         z: cell.cz,
         homeX: cell.cx,
@@ -1530,7 +1599,7 @@ export class AncientCityEngine {
         combatState: "PATROL",
         windupTimer: 0,
         windupMax: 0.55,
-        attackCooldown: 0.55,
+        attackCooldown: 0.45,
         staggerTimer: 0,
         isGuarding: archetype === "SENTINEL",
         fireCooldown,
@@ -1538,6 +1607,9 @@ export class AncientCityEngine {
         hitFlash: 0,
         dead: false,
         strideTime: 0,
+        stuckTimer: 0,
+        lastCheckX: cell.cx,
+        lastCheckZ: cell.cz,
         label,
       };
     };
@@ -1551,15 +1623,15 @@ export class AncientCityEngine {
           : districtIndex % 2 === 0
             ? "BERSERKER"
             : "SENTINEL";
-      const baseHp = 75 + districtIndex * 26;
+      const baseHp = 135 + districtIndex * 48;
       const hp =
         archetype === "SENTINEL"
           ? Math.round(baseHp * 1.25)
           : archetype === "STALKER"
             ? Math.round(baseHp * 0.85)
-            : baseHp;
+            : Math.round(baseHp * 1.08);
       const traitMap = {
-        BERSERKER: "Twin-Axe Heavy Cleaver",
+        BERSERKER: "Twin-Axe Heavy Cleaver (Unstoppable Windup)",
         STALKER: "Agile Venom Flanker",
         SENTINEL: "Shielded War-Mace Tank",
       };
@@ -1616,7 +1688,7 @@ export class AncientCityEngine {
 
       const gDemonCell = goldenCells[goldenCells.length - 1];
       const goldArchetype = districtIndex % 2 === 0 ? "SENTINEL" : "BERSERKER";
-      const goldHp = Math.round((95 + districtIndex * 32) * (goldArchetype === "SENTINEL" ? 1.2 : 1.0));
+      const goldHp = Math.round((155 + districtIndex * 52) * (goldArchetype === "SENTINEL" ? 1.2 : 1.08));
       demons.push(
         makeDemonEntry({
           cell: gDemonCell,
@@ -1631,12 +1703,12 @@ export class AncientCityEngine {
           traitTag:
             goldArchetype === "SENTINEL"
               ? "Shielded War-Mace Tank"
-              : "Twin-Axe Heavy Cleaver",
+              : "Twin-Axe Heavy Cleaver (Unstoppable Windup)",
         }),
       );
     }
 
-    // Cursed Catacomb Traps, Red Lanterns & Abyssal Greatsword Duelist (+30% HP)
+    // Cursed Catacomb Traps, Red Lanterns & Abyssal Greatsword Duelist (+35% HP Elite)
     if (cursedCells.length > 0) {
       const cMid = cursedCells[Math.floor(cursedCells.length / 2)];
       const cTrap1 = buildTrapMesh("FLOOR_TRAP", true);
@@ -1655,7 +1727,7 @@ export class AncientCityEngine {
       addLantern(cMid.cx - 2.1, cMid.cz, 0, true);
 
       const cGuardCell = cursedCells[cursedCells.length - 1];
-      const cursedHp = Math.round((95 + districtIndex * 32) * 1.3);
+      const cursedHp = Math.round((165 + districtIndex * 55) * 1.35);
       demons.push(
         makeDemonEntry({
           cell: cGuardCell,
@@ -1663,7 +1735,7 @@ export class AncientCityEngine {
           hp: cursedHp,
           isCursed: true,
           patrolDir: 1,
-          label: "Cursed Abyssal Duelist (+30% HP)",
+          label: "Cursed Abyssal Duelist (+35% HP)",
           traitTag: "Abyssal Greatsword Master",
           fireCooldown: 1.5,
         }),
@@ -1724,26 +1796,23 @@ export class AncientCityEngine {
     if (!district || !district.portal || district.portal.open) return;
     district.portal.open = true;
 
-    const vortex = district.portal.mesh.getObjectByName("portalVortex");
-    if (vortex) {
-      vortex.material.color.setHex(0x38bdf8);
-      vortex.material.opacity = 0.58;
+    const refs = district.portal.mesh.userData?.refs || {};
+    if (refs.vortex) {
+      refs.vortex.material.color.setHex(0x38bdf8);
+      refs.vortex.material.opacity = 0.58;
     }
-    const outerRing = district.portal.mesh.getObjectByName("portalOuterRing");
-    if (outerRing) {
-      outerRing.material.color.setHex(0x38bdf8);
-      outerRing.material.emissive.setHex(0x0ea5e9);
-      outerRing.material.emissiveIntensity = 2.6;
+    if (refs.outerRing) {
+      refs.outerRing.material.color.setHex(0x38bdf8);
+      refs.outerRing.material.emissive.setHex(0x0ea5e9);
+      refs.outerRing.material.emissiveIntensity = 2.6;
     }
-    const innerRing = district.portal.mesh.getObjectByName("portalInnerRing");
-    if (innerRing) {
-      innerRing.material.color.setHex(0xfacc15);
-      innerRing.material.opacity = 0.92;
+    if (refs.innerRing) {
+      refs.innerRing.material.color.setHex(0xfacc15);
+      refs.innerRing.material.opacity = 0.92;
     }
-    const core = district.portal.mesh.getObjectByName("portalCore");
-    if (core) {
-      core.visible = true;
-      core.material.emissiveIntensity = 2.5;
+    if (refs.portalCore) {
+      refs.portalCore.visible = true;
+      refs.portalCore.material.emissiveIntensity = 2.5;
     }
   }
 
@@ -1759,16 +1828,16 @@ export class AncientCityEngine {
     let blessingMsg = "";
     if (leavingThemeIdx === 0) {
       this.weaponPower += 15;
-      blessingMsg = "G.One Gauntlet Surge (+15 PWR)";
+      blessingMsg = "Silver Blade Temper (+15 PWR)";
     } else if (leavingThemeIdx === 1) {
-      this.hp = Math.min(this.maxHp, this.hp + 1);
-      blessingMsg = "Aqueduct Vitality (+1 HP)";
+      this.hp = Math.min(this.maxHp, this.hp + 25);
+      blessingMsg = "Aqueduct Vitality (+25% HP)";
     } else if (leavingThemeIdx === 2) {
       this.hasShield = true;
-      blessingMsg = "Citadel Aegis (H.A.R.T. Shield)";
+      blessingMsg = "Citadel Aegis (Shield)";
     } else {
       this.crystals += 50;
-      blessingMsg = "Astral Bounty (+50 Crystals)";
+      blessingMsg = "Astral Bounty (+50 Gold)";
     }
     this._syncRunnerWeaponVisuals();
 
@@ -1776,11 +1845,6 @@ export class AncientCityEngine {
     if (maxExistingIdx < nextIndex + 1) {
       this._spawnDistrict(nextIndex + 1);
     }
-
-    for (const dp of this.demonProjectiles) this.scene.remove(dp.mesh);
-    this.demonProjectiles = [];
-    for (const sp of this.playerSpells) this.scene.remove(sp.mesh);
-    this.playerSpells = [];
 
     this.currentDistrictIndex = nextIndex;
     this.districtsExplored = Math.max(this.districtsExplored, nextIndex + 1);
@@ -1806,11 +1870,7 @@ export class AncientCityEngine {
 
     while (this.districts.length > 0 && this.districts[0].index < this.currentDistrictIndex - 1) {
       const old = this.districts.shift();
-      this.scene.remove(old.group);
-      old.goldenGate?.bannerTex?.dispose();
-      old.cursedGate?.bannerTex?.dispose();
-      for (const tex of old.disposableTextures) tex?.dispose();
-      for (const mat of old.materialsToDispose) mat?.dispose();
+      this._disposeDistrictGroup(old);
     }
 
     this._spawnBurst(this.playerX, 1.6, this.playerZ, 0xfbbf24, 18);
@@ -1822,22 +1882,35 @@ export class AncientCityEngine {
     this._emitHud(true);
   }
 
+  _disposeDistrictGroup(dist) {
+    if (!dist) return;
+    this.scene.remove(dist.group);
+    const disposedMats = new Set();
+    dist.group.traverse((obj) => {
+      if (obj.geometry) obj.geometry.dispose();
+      const mats = Array.isArray(obj.material) ? obj.material : obj.material ? [obj.material] : [];
+      for (const m of mats) {
+        if (m && !disposedMats.has(m)) {
+          disposedMats.add(m);
+          m.dispose();
+        }
+      }
+    });
+    dist.goldenGate?.bannerTex?.dispose();
+    dist.cursedGate?.bannerTex?.dispose();
+    for (const tex of dist.disposableTextures || []) tex?.dispose();
+    for (const mat of dist.materialsToDispose || []) {
+      if (mat && !disposedMats.has(mat)) mat.dispose();
+    }
+    this.lanterns = this.lanterns.filter((l) => l.parent !== dist.group);
+  }
+
   _clearAllDistricts() {
     for (const d of this.districts) {
-      this.scene.remove(d.group);
-      d.goldenGate?.bannerTex?.dispose();
-      d.cursedGate?.bannerTex?.dispose();
-      for (const tex of d.disposableTextures) tex?.dispose();
-      for (const mat of d.materialsToDispose || []) mat?.dispose();
+      this._disposeDistrictGroup(d);
     }
     this.districts = [];
     this.lanterns = [];
-
-    for (const sp of this.playerSpells) this.scene.remove(sp.mesh);
-    this.playerSpells = [];
-
-    for (const dp of this.demonProjectiles) this.scene.remove(dp.mesh);
-    this.demonProjectiles = [];
 
     for (const p of this.particles) this.scene.remove(p.mesh);
     this.particles = [];
@@ -1916,11 +1989,71 @@ export class AncientCityEngine {
     return true;
   }
 
+  _isWalkableDemon(x, z) {
+    const r = 0.36;
+    const samples = [
+      [x - r, z - r],
+      [x + r, z - r],
+      [x - r, z + r],
+      [x + r, z + r],
+    ];
+    for (const [sx, sz] of samples) {
+      if (!this._isPointStrictlyWalkable(sx, sz)) return false;
+    }
+    // Keep demons from wedging inside Shrine Plaza treasure chests
+    for (const dist of this.districts) {
+      for (const ch of dist.chests) {
+        if (Math.hypot(x - ch.x, z - ch.z) < 1.25) return false;
+      }
+    }
+    return true;
+  }
+
+  _moveDemonWithSlide(d, stepX, stepZ, allDemons) {
+    const stepLen = Math.hypot(stepX, stepZ);
+    if (stepLen < 0.0005) return false;
+
+    const tryMove = (dx, dz) => {
+      const nx = d.x + dx;
+      const nz = d.z + dz;
+      if (!this._isWalkableDemon(nx, nz)) return false;
+      for (const other of allDemons) {
+        if (other === d || other.dead) continue;
+        const currDist = Math.hypot(d.x - other.x, d.z - other.z);
+        const nextDist = Math.hypot(nx - other.x, nz - other.z);
+        if (nextDist < 1.25 && nextDist < currDist) return false;
+      }
+      d.x = nx;
+      d.z = nz;
+      return true;
+    };
+
+    if (tryMove(stepX, stepZ)) return true;
+
+    // Try full-speed axis slides
+    const ux = stepX / stepLen;
+    const uz = stepZ / stepLen;
+    if (Math.abs(stepX) > 0.0005 && tryMove(Math.sign(stepX) * stepLen, 0)) return true;
+    if (Math.abs(stepZ) > 0.0005 && tryMove(0, Math.sign(stepZ) * stepLen)) return true;
+
+    // Try tangential steering angles around pillar/doorway corners
+    const angles = [0.7, -0.7, 1.35, -1.35, 2.0, -2.0];
+    for (const ang of angles) {
+      const cos = Math.cos(ang);
+      const sin = Math.sin(ang);
+      const rx = (ux * cos - uz * sin) * stepLen;
+      const rz = (ux * sin + uz * cos) * stepLen;
+      if (tryMove(rx, rz)) return true;
+    }
+
+    return false;
+  }
+
   _isDucking() {
     return this.input.duckHold || this.duckTimer > 0;
   }
 
-  _getSpellTier() {
+  _getBladeRank() {
     if (this.weaponPower >= 70) return 3;
     if (this.weaponPower >= 45) return 2;
     return 1;
@@ -1933,24 +2066,46 @@ export class AncientCityEngine {
   }
 
   _syncRunnerWeaponVisuals() {
-    const tier = this._getSpellTier();
-    this.runner.tier1Sparks.visible = tier >= 1;
-    this.runner.tier2Arcs.visible = tier >= 2;
-    this.runner.tier3Matrix.visible = tier >= 3;
+    const rank = this._getBladeRank();
+    if (this.runner.bladeInlayMat) {
+      if (this.weaponPower <= 16) {
+        this.runner.bladeInlayMat.color.setHex(0x78716c);
+        this.runner.bladeInlayMat.emissive.setHex(0x1c1917);
+        this.runner.bladeInlayMat.emissiveIntensity = 0.1;
+      } else if (rank === 1) {
+        this.runner.bladeInlayMat.color.setHex(0xe2e8f0);
+        this.runner.bladeInlayMat.emissive.setHex(0x64748b);
+        this.runner.bladeInlayMat.emissiveIntensity = 0.35;
+      } else if (rank === 2) {
+        this.runner.bladeInlayMat.color.setHex(0xfde68a);
+        this.runner.bladeInlayMat.emissive.setHex(0xd97706);
+        this.runner.bladeInlayMat.emissiveIntensity = 0.9;
+      } else {
+        this.runner.bladeInlayMat.color.setHex(0xfef3c7);
+        this.runner.bladeInlayMat.emissive.setHex(0xf59e0b);
+        this.runner.bladeInlayMat.emissiveIntensity = 1.6;
+      }
+    }
+    if (this.runner.medallionMat) {
+      this.runner.medallionMat.emissiveIntensity = rank >= 2 ? 1.15 : 0.45;
+    }
     this.runner.shieldShell.visible = this.hasShield;
   }
 
-  _showBanner(text, tone = "cyan", duration = 2.2) {
+  _showBanner(text, tone = "gold", duration = 2.2) {
     this.bannerMessage = text;
     this.bannerTone = tone;
     this.bannerTimer = duration;
   }
 
   _spawnBurst(x, y, z, hexColor, count = 14) {
-    const mat = new THREE.MeshBasicMaterial({ color: hexColor });
-    const geo = new THREE.OctahedronGeometry(0.13, 0);
+    let mat = this.particleMats.get(hexColor);
+    if (!mat) {
+      mat = new THREE.MeshBasicMaterial({ color: hexColor });
+      this.particleMats.set(hexColor, mat);
+    }
     for (let i = 0; i < count; i++) {
-      const mesh = new THREE.Mesh(geo, mat);
+      const mesh = new THREE.Mesh(this.particleGeo, mat);
       mesh.position.set(x, y, z);
       this.scene.add(mesh);
       this.particles.push({
@@ -1963,8 +2118,21 @@ export class AncientCityEngine {
     }
   }
 
-  _applyPlayerDamage(reason) {
-    if (this.invulnTimer > 0 || this.phase !== "EXPLORE") return;
+  _applyPlayerDamage(reason, damageAmount = 15, isMonsterHit = false) {
+    if (this.phase !== "EXPLORE") return;
+
+    if (isMonsterHit && this.dodgeEvadeTimer > 0) {
+      this.dodgeEvadeTimer = 0;
+      this.invulnTimer = Math.max(this.invulnTimer, 0.45);
+      this.adrenaline = Math.min(100, this.adrenaline + 28);
+      soundEngine.playPerfectDodge();
+      this._spawnBurst(this.playerX, 1.1, this.playerZ, 0x93c5fd, 12);
+      this._showCombatCallout("PERFECT DODGE! +28% ADRENALINE", 1.3);
+      this._emitHud(true);
+      return;
+    }
+
+    if (this.invulnTimer > 0) return;
 
     if (this.hasShield) {
       this.hasShield = false;
@@ -1972,12 +2140,15 @@ export class AncientCityEngine {
       this.shakeTimer = 0.22;
       soundEngine.playShieldBreak();
       this._syncRunnerWeaponVisuals();
-      this._showBanner("H.A.R.T. Shield Absorbed Hit!", "cyan", 1.8);
+      this._showCombatCallout("AEGIS SHIELD BLOCKED!", 1.3);
+      this._showBanner("Aegis Shield Absorbed Hit!", "gold", 1.8);
+      this._emitHud(true);
       return;
     }
 
-    this.hp = Math.max(0, this.hp - 1);
-    this.invulnTimer = 1.25;
+    const damage = Math.max(1, Math.round(damageAmount));
+    this.hp = Math.max(0, this.hp - damage);
+    this.invulnTimer = 1.15;
     this.shakeTimer = 0.32;
     soundEngine.playHurt();
 
@@ -1987,7 +2158,7 @@ export class AncientCityEngine {
       soundEngine.playGameOver();
       this._showBanner("Explorer Fallen · Open Revision Chest", "red", 3.0);
     } else {
-      this._showBanner(`${reason} (${this.hp}/${this.maxHp} HP)`, "red", 1.8);
+      this._showBanner(`${reason} (-${damage}% · ${this.hp}% HP)`, "red", 2.0);
     }
     this._emitHud(true);
   }
@@ -2042,7 +2213,7 @@ export class AncientCityEngine {
   _update(dt) {
     const nowSec = performance.now() * 0.007;
     for (let i = 0; i < this.lanterns.length; i++) {
-      const flame = this.lanterns[i].getObjectByName("flame");
+      const flame = this.lanterns[i].userData?.refs?.flame;
       if (flame) {
         flame.scale.setScalar(0.9 + Math.sin(nowSec + i * 1.9) * 0.14);
       }
@@ -2050,7 +2221,7 @@ export class AncientCityEngine {
 
     for (const dist of this.districts) {
       for (const cp of dist.checkpoints) {
-        const beacon = cp.mesh.getObjectByName("cpBeacon");
+        const beacon = cp.mesh.userData?.refs?.beacon;
         if (beacon) {
           beacon.rotation.y += dt * (cp.activated ? 3.2 : 1.4);
           beacon.position.y = 1.25 + Math.sin(nowSec * 0.6 + cp.z) * 0.1;
@@ -2058,41 +2229,34 @@ export class AncientCityEngine {
       }
       for (const ws of dist.waystones) {
         if (ws.collected) continue;
-        const cry = ws.mesh.getObjectByName("waystoneCrystal");
-        const cage = ws.mesh.getObjectByName("waystoneCage");
-        if (cry) {
-          cry.rotation.y += dt * 2.2;
-          cry.position.y = 1.45 + Math.sin(nowSec * 0.7 + ws.x) * 0.12;
+        const refs = ws.mesh.userData?.refs;
+        if (refs?.crystal) {
+          refs.crystal.rotation.y += dt * 2.2;
+          refs.crystal.position.y = 1.45 + Math.sin(nowSec * 0.7 + ws.x) * 0.12;
         }
-        if (cage) {
-          cage.rotation.x += dt * 1.4;
-          cage.rotation.y -= dt * 1.7;
+        if (refs?.cage) {
+          refs.cage.rotation.x += dt * 1.4;
+          refs.cage.rotation.y -= dt * 1.7;
         }
       }
       if (dist.portal) {
-        const outerRing = dist.portal.mesh.getObjectByName("portalOuterRing");
-        const innerRing = dist.portal.mesh.getObjectByName("portalInnerRing");
-        const core = dist.portal.mesh.getObjectByName("portalCore");
-        const vortex = dist.portal.mesh.getObjectByName("portalVortex");
+        const refs = dist.portal.mesh.userData?.refs;
         if (dist.portal.open) {
-          if (outerRing) outerRing.rotation.z += dt * 1.4;
-          if (innerRing) innerRing.rotation.z -= dt * 2.2;
-          if (core) {
-            core.rotation.x += dt * 1.8;
-            core.rotation.y += dt * 2.4;
+          if (refs?.outerRing) refs.outerRing.rotation.z += dt * 1.4;
+          if (refs?.innerRing) refs.innerRing.rotation.z -= dt * 2.2;
+          if (refs?.portalCore) {
+            refs.portalCore.rotation.x += dt * 1.8;
+            refs.portalCore.rotation.y += dt * 2.4;
           }
-          if (vortex) vortex.rotation.z += dt * 0.8;
-        } else if (innerRing) {
-          innerRing.rotation.z += dt * 0.25;
+          if (refs?.vortex) refs.vortex.rotation.z += dt * 0.8;
+        } else if (refs?.innerRing) {
+          refs.innerRing.rotation.z += dt * 0.25;
         }
       }
     }
 
-    this.runner.hartCore.rotation.y += dt * 3;
-    this.runner.tier1Sparks.rotation.y += dt * 2.4;
-    this.runner.tier2Arcs.rotation.y -= dt * 2.9;
-    this.runner.tier3Matrix.rotation.y += dt * 1.7;
-    this.runner.shieldShell.rotation.y -= dt * 1.5;
+    this.runner.hartCore.rotation.y += dt * 1.4;
+    this.runner.shieldShell.rotation.z -= dt * 1.5;
 
     this._updateParticles(dt);
 
@@ -2109,13 +2273,21 @@ export class AncientCityEngine {
       return;
     }
 
+    if (this.hitstopTimer > 0) {
+      this.hitstopTimer -= dt;
+      return;
+    }
+
     if (this.bannerTimer > 0) {
       this.bannerTimer -= dt;
       if (this.bannerTimer <= 0) this.bannerMessage = null;
     }
+    if (this.combatCalloutTimer > 0) {
+      this.combatCalloutTimer -= dt;
+      if (this.combatCalloutTimer <= 0) this.combatCallout = null;
+    }
     if (this.invulnTimer > 0) this.invulnTimer -= dt;
     if (this.shakeTimer > 0) this.shakeTimer -= dt;
-    if (this.castCooldown > 0) this.castCooldown -= dt;
     if (this.slashCooldown > 0) this.slashCooldown -= dt;
     if (this.slashAnimTimer > 0) this.slashAnimTimer = Math.max(0, this.slashAnimTimer - dt);
     if (this.slashComboResetTimer > 0) {
@@ -2123,6 +2295,8 @@ export class AncientCityEngine {
       if (this.slashComboResetTimer <= 0) this.slashComboStep = 0;
     }
     if (this.duckTimer > 0) this.duckTimer = Math.max(0, this.duckTimer - dt);
+    if (this.dodgeEvadeTimer > 0) this.dodgeEvadeTimer = Math.max(0, this.dodgeEvadeTimer - dt);
+    if (this.dodgeCooldown > 0) this.dodgeCooldown = Math.max(0, this.dodgeCooldown - dt);
 
     if (this.phase === "QUIZ_1" || this.phase === "QUIZ_2") {
       if (this.activeQuiz) {
@@ -2199,10 +2373,6 @@ export class AncientCityEngine {
         if (this._isWalkable(this.playerX + nudge, nextZ)) this.playerX += nudge;
         else if (this._isWalkable(this.playerX - nudge, nextZ)) this.playerX -= nudge;
       }
-    }
-
-    if (this.input.castHold && this.castCooldown <= 0) {
-      this.castSpell();
     }
 
     if (!this.isGrounded) {
@@ -2317,7 +2487,6 @@ export class AncientCityEngine {
     }
 
     this._updateWorldInteractions(dt);
-    this._updateProjectiles(dt);
     this._updateFollowCamera(dt);
 
     this.hudEmitAccum += dt;
@@ -2362,16 +2531,15 @@ export class AncientCityEngine {
           const d = Math.hypot(this.playerX - cp.x, this.playerZ - cp.z);
           if (d < 2.25) {
             cp.activated = true;
-            const ring = cp.mesh.getObjectByName("cpRing");
-            if (ring) {
-              ring.material.color.setHex(0x38bdf8);
-              ring.material.opacity = 0.9;
+            const cpRefs = cp.mesh.userData?.refs;
+            if (cpRefs?.ring) {
+              cpRefs.ring.material.color.setHex(0x38bdf8);
+              cpRefs.ring.material.opacity = 0.9;
             }
-            const beacon = cp.mesh.getObjectByName("cpBeacon");
-            if (beacon) {
-              beacon.material.color.setHex(0x38bdf8);
-              beacon.material.emissive.setHex(0x0ea5e9);
-              beacon.material.emissiveIntensity = 2.6;
+            if (cpRefs?.beacon) {
+              cpRefs.beacon.material.color.setHex(0x38bdf8);
+              cpRefs.beacon.material.emissive.setHex(0x0ea5e9);
+              cpRefs.beacon.material.emissiveIntensity = 2.6;
             }
             this.activeCheckpoint = {
               x: cp.x,
@@ -2401,7 +2569,7 @@ export class AncientCityEngine {
       }
 
       for (const ch of dist.chests) {
-        const gem = ch.mesh.getObjectByName("holoGem");
+        const gem = ch.mesh.userData?.refs?.holoGem;
         if (gem) {
           gem.rotation.y += dt * 2.2;
           gem.position.y = 1.95 + Math.sin(performance.now() * 0.004) * 0.14;
@@ -2421,10 +2589,10 @@ export class AncientCityEngine {
         ) {
           if (trap.kind === "FLOOR_TRAP" && this.playerY < 0.65) {
             trap.cooldown = 1.2;
-            this._applyPlayerDamage("Cobblestone Spike Pit");
+            this._applyPlayerDamage("Cobblestone Spike Pit", 15, false);
           } else if (trap.kind === "HANGING_BLADE" && !this._isDucking() && this.playerY < 0.4) {
             trap.cooldown = 1.2;
-            this._applyPlayerDamage("Low Timber Blade");
+            this._applyPlayerDamage("Low Timber Blade", 15, false);
           }
         }
       }
@@ -2444,36 +2612,38 @@ export class AncientCityEngine {
             this.hasShield = true;
             this._syncRunnerWeaponVisuals();
             soundEngine.playPowerup();
-            this._showBanner("H.A.R.T. Shield Equipped!", "cyan", 1.8);
+            this._showBanner("Iron Aegis Shield Equipped!", "cyan", 1.8);
           } else if (col.kind === "HEALTH_ORB") {
-            this.hp = Math.min(this.maxHp, this.hp + 1);
+            this.hp = Math.min(this.maxHp, this.hp + 25);
             soundEngine.playPowerup();
-            this._showBanner("Health Orb Restored +1 HP!", "cyan", 1.8);
+            this._showBanner(`Health Orb Restored +25% (${this.hp}% HP)`, "cyan", 1.9);
           }
         }
       }
 
-      for (const d of dist.demons) {
+      const allDemons = dist.demons;
+      for (const d of allDemons) {
         if (d.dead) continue;
         const dxToPlayer = this.playerX - d.x;
         const dzToPlayer = this.playerZ - d.z;
         const distToPlayer = Math.hypot(dxToPlayer, dzToPlayer);
 
-        d.rig.haloRing.rotation.z += dt * (d.windupTimer > 0 ? 4.2 : 1.5);
+        d.rig.haloRing.rotation.z += dt * (d.windupTimer > 0 ? 4.4 : 1.6);
         d.rig.core.rotation.y += dt * 2.4;
 
+        const baseScale = d.rig.baseScale || 1.0;
         if (d.hitFlash > 0) {
           d.hitFlash -= dt;
-          d.rig.body.scale.setScalar(1.06);
+          d.rig.body.scale.setScalar(baseScale * 1.06);
         } else {
-          d.rig.body.scale.setScalar(1.0);
+          d.rig.body.scale.setScalar(baseScale);
         }
 
         if (d.attackCooldown > 0) d.attackCooldown -= dt;
 
         // Soft melee body separation so Witcher and demon never overlap inside each other
-        if (distToPlayer < 1.05 && distToPlayer > 0.01) {
-          const push = (1.05 - distToPlayer) * 0.5;
+        if (distToPlayer < 1.15 && distToPlayer > 0.01) {
+          const push = (1.15 - distToPlayer) * 0.5;
           const px = this.playerX + (dxToPlayer / distToPlayer) * push;
           const pz = this.playerZ + (dzToPlayer / distToPlayer) * push;
           if (this._isWalkable(px, this.playerZ)) this.playerX = px;
@@ -2481,13 +2651,14 @@ export class AncientCityEngine {
         }
 
         const hasLos =
-          distToPlayer < 19 &&
+          distToPlayer < 20 &&
           this._hasLineOfSight(d.x, d.z, this.playerX, this.playerZ);
 
-        // Staggered state (interrupted by heavy slash or Sign!)
+        // Staggered state (interrupted by heavy slash or counter-parry)
         if (d.staggerTimer > 0) {
           d.staggerTimer -= dt;
           d.combatState = "STAGGER";
+          d.rig.telegraphRing.visible = false;
           d.rig.body.rotation.x = THREE.MathUtils.damp(d.rig.body.rotation.x, -0.24, 12, dt);
           d.rig.leftArm.rotation.x = THREE.MathUtils.damp(d.rig.leftArm.rotation.x, 0.35, 10, dt);
           d.rig.rightArm.rotation.x = THREE.MathUtils.damp(d.rig.rightArm.rotation.x, 0.35, 10, dt);
@@ -2513,7 +2684,13 @@ export class AncientCityEngine {
             d.windupTimer -= dt;
             d.combatState = "WINDUP";
             d.isGuarding = false;
-            if (d.rig.glowMat) d.rig.glowMat.emissiveIntensity = 4.2;
+            if (d.rig.glowMat) d.rig.glowMat.emissiveIntensity = 4.4;
+
+            // Ground telegraph ring expands and intensifies cleanly toward strike!
+            const prog = 1 - Math.max(0, d.windupTimer) / Math.max(0.1, d.windupMax);
+            d.rig.telegraphRing.visible = true;
+            d.rig.telegraphRing.scale.setScalar(0.75 + prog * 0.45);
+            d.rig.telegraphMat.opacity = 0.4 + prog * 0.52;
 
             if (d.archetype === "BERSERKER") {
               d.rig.leftArm.rotation.x = THREE.MathUtils.damp(d.rig.leftArm.rotation.x, -2.25, 14, dt);
@@ -2528,157 +2705,145 @@ export class AncientCityEngine {
               d.rig.rightArm.rotation.x = THREE.MathUtils.damp(d.rig.rightArm.rotation.x, -2.35, 12, dt);
               d.rig.leftArm.rotation.x = THREE.MathUtils.damp(d.rig.leftArm.rotation.x, -0.4, 12, dt);
             } else {
-              // DUELIST greatsword side windup
               d.rig.rightArm.rotation.x = THREE.MathUtils.damp(d.rig.rightArm.rotation.x, -1.45, 14, dt);
               d.rig.rightArm.rotation.y = THREE.MathUtils.damp(d.rig.rightArm.rotation.y, -0.85, 14, dt);
             }
 
             if (d.windupTimer <= 0) {
-              // Execute unique close-combat strike!
               d.combatState = "STRIKE";
+              d.rig.telegraphRing.visible = false;
               soundEngine.playDemonStrike();
+              const hitDmg = this._getDemonDamage(d);
 
               if (d.archetype === "BERSERKER") {
                 d.rig.leftArm.rotation.x = -0.35;
                 d.rig.rightArm.rotation.x = -0.35;
-                d.attackCooldown = 1.65;
-                const step = 0.65;
-                if (this._isWalkable(d.x + dirToPlayerX * step, d.z)) d.x += dirToPlayerX * step;
-                if (this._isWalkable(d.x, d.z + dirToPlayerZ * step)) d.z += dirToPlayerZ * step;
+                d.attackCooldown = 1.25;
+                this._moveDemonWithSlide(d, dirToPlayerX * 0.72, dirToPlayerZ * 0.72, allDemons);
                 this._spawnBurst(d.x + dirToPlayerX * 1.1, 0.9, d.z + dirToPlayerZ * 1.1, 0xf97316, 12);
-                if (Math.hypot(this.playerX - d.x, this.playerZ - d.z) < 2.85) {
-                  this._applyPlayerDamage("Berserker Twin-Axe Cleave");
+                if (Math.hypot(this.playerX - d.x, this.playerZ - d.z) < 2.95) {
+                  this._applyPlayerDamage("Berserker Twin-Axe Cleave", hitDmg, true);
                 }
               } else if (d.archetype === "STALKER") {
                 d.rig.leftArm.rotation.x = -1.65;
                 d.rig.rightArm.rotation.x = -1.65;
                 d.rig.leftArm.rotation.y = 0.25;
                 d.rig.rightArm.rotation.y = -0.25;
-                d.attackCooldown = 1.25;
+                d.attackCooldown = 0.95;
                 d.strafeDir *= -1;
-                const lunge = 1.35;
-                if (this._isWalkable(d.x + dirToPlayerX * lunge, d.z)) d.x += dirToPlayerX * lunge;
-                if (this._isWalkable(d.x, d.z + dirToPlayerZ * lunge)) d.z += dirToPlayerZ * lunge;
+                this._moveDemonWithSlide(d, dirToPlayerX * 1.4, dirToPlayerZ * 1.4, allDemons);
                 this._spawnBurst(d.x + dirToPlayerX * 0.9, 1.1, d.z + dirToPlayerZ * 0.9, 0x34d399, 12);
-                if (Math.hypot(this.playerX - d.x, this.playerZ - d.z) < 2.65 && !this._isDucking()) {
-                  this._applyPlayerDamage("Stalker Venom Lunge");
+                if (Math.hypot(this.playerX - d.x, this.playerZ - d.z) < 2.75 && !this._isDucking()) {
+                  this._applyPlayerDamage("Stalker Venom Lunge", hitDmg, true);
                 }
               } else if (d.archetype === "SENTINEL") {
                 d.rig.rightArm.rotation.x = -0.25;
-                d.attackCooldown = 1.85;
+                d.attackCooldown = 1.4;
                 d.isGuarding = true;
                 this._spawnBurst(d.x + dirToPlayerX * 0.8, 0.35, d.z + dirToPlayerZ * 0.8, 0xfbbf24, 18);
-                // Jumpable ground shockwave!
-                if (Math.hypot(this.playerX - d.x, this.playerZ - d.z) < 3.1 && this.playerY < 0.72) {
-                  this._applyPlayerDamage("Sentinel Mace Shockwave");
+                if (Math.hypot(this.playerX - d.x, this.playerZ - d.z) < 3.2 && this.playerY < 0.72) {
+                  this._applyPlayerDamage("Sentinel Mace Shockwave", hitDmg, true);
                 }
               } else {
-                // DUELIST Abyssal Greatsword Sweep
                 d.rig.rightArm.rotation.x = -1.1;
                 d.rig.rightArm.rotation.y = 0.85;
-                d.attackCooldown = 1.35;
-                const step = 0.75;
-                if (this._isWalkable(d.x + dirToPlayerX * step, d.z)) d.x += dirToPlayerX * step;
-                if (this._isWalkable(d.x, d.z + dirToPlayerZ * step)) d.z += dirToPlayerZ * step;
+                d.attackCooldown = 1.05;
+                this._moveDemonWithSlide(d, dirToPlayerX * 0.85, dirToPlayerZ * 0.85, allDemons);
                 this._spawnBurst(d.x + dirToPlayerX * 1.2, 1.2, d.z + dirToPlayerZ * 1.2, 0xff1e56, 14);
-                if (Math.hypot(this.playerX - d.x, this.playerZ - d.z) < 2.95) {
-                  this._applyPlayerDamage("Abyssal Greatsword Sweep");
+                if (Math.hypot(this.playerX - d.x, this.playerZ - d.z) < 3.05) {
+                  this._applyPlayerDamage("Abyssal Greatsword Sweep", hitDmg, true);
                 }
               }
               d.rig.root.position.set(d.x, 0, d.z);
             }
           } else {
             // Approach / Flank / Guard / Initiate Windup
+            d.rig.telegraphRing.visible = false;
             if (d.rig.glowMat) d.rig.glowMat.emissiveIntensity = 2.2;
             d.rig.leftArm.rotation.y = THREE.MathUtils.damp(d.rig.leftArm.rotation.y, 0, 10, dt);
             d.rig.rightArm.rotation.y = THREE.MathUtils.damp(d.rig.rightArm.rotation.y, 0, 10, dt);
 
             const strikeTriggerDist =
               d.archetype === "STALKER"
-                ? 3.1
+                ? 3.15
                 : d.archetype === "DUELIST"
-                  ? 2.95
+                  ? 3.0
                   : d.archetype === "SENTINEL"
-                    ? 2.85
-                    : 2.65;
+                    ? 2.9
+                    : 2.75;
 
             if (distToPlayer <= strikeTriggerDist && d.attackCooldown <= 0) {
               d.windupMax =
                 d.archetype === "STALKER"
-                  ? 0.42
+                  ? 0.38
                   : d.archetype === "DUELIST"
-                    ? 0.48
+                    ? 0.42
                     : d.archetype === "SENTINEL"
-                      ? 0.68
-                      : 0.58;
+                      ? 0.58
+                      : 0.48;
               d.windupTimer = d.windupMax;
               d.combatState = "WINDUP";
               d.isGuarding = false;
             } else {
-              // Archetype Movement & Guard Stances
               let moveX = 0;
               let moveZ = 0;
               if (d.archetype === "STALKER") {
                 d.combatState = "FLANKING";
-                if (distToPlayer > 3.4) {
-                  moveX = dirToPlayerX * 3.85 * dt;
-                  moveZ = dirToPlayerZ * 3.85 * dt;
+                if (distToPlayer > 3.3) {
+                  moveX = dirToPlayerX * 4.25 * dt;
+                  moveZ = dirToPlayerZ * 4.25 * dt;
                 } else {
-                  // Circle laterally around the Witcher!
                   const perpX = -dirToPlayerZ * d.strafeDir;
                   const perpZ = dirToPlayerX * d.strafeDir;
-                  moveX = (perpX * 3.1 + dirToPlayerX * 0.9) * dt;
-                  moveZ = (perpZ * 3.1 + dirToPlayerZ * 0.9) * dt;
+                  moveX = (perpX * 3.35 + dirToPlayerX * 1.1) * dt;
+                  moveZ = (perpZ * 3.35 + dirToPlayerZ * 1.1) * dt;
                 }
               } else if (d.archetype === "SENTINEL") {
                 d.combatState = "GUARDING";
                 d.isGuarding = true;
-                if (distToPlayer > 2.25) {
-                  moveX = dirToPlayerX * 2.25 * dt;
-                  moveZ = dirToPlayerZ * 2.25 * dt;
+                if (distToPlayer > 2.2) {
+                  moveX = dirToPlayerX * 2.55 * dt;
+                  moveZ = dirToPlayerZ * 2.55 * dt;
                 }
               } else if (d.archetype === "DUELIST") {
                 d.combatState = "DUELING";
-                if (distToPlayer > 2.35) {
-                  moveX = dirToPlayerX * 3.3 * dt;
-                  moveZ = dirToPlayerZ * 3.3 * dt;
-                }
-                // Duelist throws a warning sword wave if player retreats far away (> 7.8m)
-                d.fireCooldown -= dt;
-                if (distToPlayer > 7.8 && d.fireCooldown <= 0) {
-                  d.fireCooldown = 2.6;
-                  const projMesh = buildDemonProjectileMesh(true);
-                  const projSpeed = 10.2;
-                  projMesh.position.set(d.x, 1.35, d.z);
-                  this.scene.add(projMesh);
-                  this.demonProjectiles.push({
-                    mesh: projMesh,
-                    x: d.x,
-                    y: 1.35,
-                    z: d.z,
-                    vx: dirToPlayerX * projSpeed,
-                    vz: dirToPlayerZ * projSpeed,
-                    life: 2.8,
-                  });
+                const duelistSpeed = distToPlayer > 5.0 ? 4.8 : 3.7;
+                if (distToPlayer > 2.25) {
+                  moveX = dirToPlayerX * duelistSpeed * dt;
+                  moveZ = dirToPlayerZ * duelistSpeed * dt;
                 }
               } else {
-                // BERSERKER charges head-on
                 d.combatState = "CHARGING";
-                if (distToPlayer > 2.1) {
-                  moveX = dirToPlayerX * 3.15 * dt;
-                  moveZ = dirToPlayerZ * 3.15 * dt;
+                if (distToPlayer > 2.05) {
+                  moveX = dirToPlayerX * 3.55 * dt;
+                  moveZ = dirToPlayerZ * 3.55 * dt;
                 }
               }
 
-              const moved = Math.abs(moveX) + Math.abs(moveZ) > 0.001;
-              if (moved) {
-                if (this._isWalkable(d.x + moveX, d.z)) d.x += moveX;
-                else if (d.archetype === "STALKER") d.strafeDir *= -1;
-                if (this._isWalkable(d.x, d.z + moveZ)) d.z += moveZ;
-                else if (d.archetype === "STALKER") d.strafeDir *= -1;
-                d.rig.root.position.set(d.x, 0, d.z);
+              const wantsMove = Math.abs(moveX) + Math.abs(moveZ) > 0.001;
+              if (wantsMove) {
+                const movedOk = this._moveDemonWithSlide(d, moveX, moveZ, allDemons);
+                if (!movedOk && d.archetype === "STALKER") {
+                  d.strafeDir *= -1;
+                }
 
-                d.strideTime += dt * (d.archetype === "STALKER" ? 7.8 : 5.4);
+                // Anti-stuck watchdog when chasing around middle pillars/corners
+                d.stuckTimer += dt;
+                if (d.stuckTimer >= 0.5) {
+                  const movedSince = Math.hypot(d.x - d.lastCheckX, d.z - d.lastCheckZ);
+                  d.lastCheckX = d.x;
+                  d.lastCheckZ = d.z;
+                  d.stuckTimer = 0;
+                  if (movedSince < 0.16 && distToPlayer > 2.5) {
+                    d.strafeDir *= -1;
+                    const flankX = -dirToPlayerZ * d.strafeDir * 0.45;
+                    const flankZ = dirToPlayerX * d.strafeDir * 0.45;
+                    this._moveDemonWithSlide(d, flankX, flankZ, allDemons);
+                  }
+                }
+
+                d.rig.root.position.set(d.x, 0, d.z);
+                d.strideTime += dt * (d.archetype === "STALKER" ? 8.2 : 5.8);
                 const legSwing = Math.sin(d.strideTime) * 0.48;
                 if (d.rig.leftLeg) d.rig.leftLeg.rotation.x = legSwing;
                 if (d.rig.rightLeg) d.rig.rightLeg.rotation.x = -legSwing;
@@ -2698,11 +2863,48 @@ export class AncientCityEngine {
             }
           }
         } else {
+          // Active Corridor Patrol (returns smoothly from middle doorways instead of freezing!)
           d.combatState = "PATROL";
           d.windupTimer = 0;
+          d.rig.telegraphRing.visible = false;
           if (d.rig.glowMat) d.rig.glowMat.emissiveIntensity = 2.0;
-          if (d.rig.leftLeg) d.rig.leftLeg.rotation.x = THREE.MathUtils.damp(d.rig.leftLeg.rotation.x, 0, 8, dt);
-          if (d.rig.rightLeg) d.rig.rightLeg.rotation.x = THREE.MathUtils.damp(d.rig.rightLeg.rotation.x, 0, 8, dt);
+
+          const toHomeX = d.homeX - d.x;
+          const toHomeZ = d.homeZ - d.z;
+          const distFromHome = Math.hypot(toHomeX, toHomeZ);
+
+          let pStepX = 0;
+          let pStepZ = 0;
+          if (distFromHome > 2.6) {
+            const pSpeed = 2.1 * dt;
+            pStepX = (toHomeX / distFromHome) * pSpeed;
+            pStepZ = (toHomeZ / distFromHome) * pSpeed;
+          } else {
+            const pSpeed = 1.45 * dt;
+            pStepZ = d.patrolDir * pSpeed;
+            if (Math.abs(d.z + pStepZ - d.homeZ) > 2.1) {
+              d.patrolDir *= -1;
+              pStepZ = d.patrolDir * pSpeed;
+            }
+          }
+
+          const patrolled = this._moveDemonWithSlide(d, pStepX, pStepZ, allDemons);
+          if (!patrolled && distFromHome <= 2.6) {
+            d.patrolDir *= -1;
+          }
+          d.rig.root.position.set(d.x, 0, d.z);
+          if (Math.abs(pStepX) + Math.abs(pStepZ) > 0.0005) {
+            const targetYaw = Math.atan2(pStepX, pStepZ);
+            d.rig.root.rotation.y = targetYaw;
+            d.strideTime += dt * 3.8;
+            const swing = Math.sin(d.strideTime) * 0.35;
+            if (d.rig.leftLeg) d.rig.leftLeg.rotation.x = swing;
+            if (d.rig.rightLeg) d.rig.rightLeg.rotation.x = -swing;
+          } else {
+            if (d.rig.leftLeg) d.rig.leftLeg.rotation.x = THREE.MathUtils.damp(d.rig.leftLeg.rotation.x, 0, 8, dt);
+            if (d.rig.rightLeg) d.rig.rightLeg.rotation.x = THREE.MathUtils.damp(d.rig.rightLeg.rotation.x, 0, 8, dt);
+          }
+
           if (d.archetype === "SENTINEL") {
             d.isGuarding = true;
             d.rig.leftArm.rotation.x = THREE.MathUtils.damp(d.rig.leftArm.rotation.x, -0.95, 8, dt);
@@ -2718,96 +2920,6 @@ export class AncientCityEngine {
     if (this.nearbyChest !== foundChest) {
       this.nearbyChest = foundChest;
       this._emitHud(true);
-    }
-  }
-
-  _updateProjectiles(dt) {
-    for (let i = this.playerSpells.length - 1; i >= 0; i--) {
-      const sp = this.playerSpells[i];
-      const prevX = sp.x;
-      const prevZ = sp.z;
-      sp.life -= dt;
-      sp.x += sp.vx * dt;
-      sp.z += sp.vz * dt;
-      sp.mesh.position.set(sp.x, sp.y, sp.z);
-      sp.mesh.rotation.z += dt * 8;
-
-      if (
-        this._isSegmentBlockedByWall(prevX, prevZ, sp.x, sp.z, 0.25) ||
-        !this._isPointStrictlyWalkable(sp.x, sp.z)
-      ) {
-        this._spawnBurst(prevX, sp.y, prevZ, 0x38bdf8, 7);
-        this.scene.remove(sp.mesh);
-        this.playerSpells.splice(i, 1);
-        continue;
-      }
-
-      let hit = false;
-      for (const dist of this.districts) {
-        for (const d of dist.demons) {
-          if (d.dead) continue;
-          if (Math.hypot(sp.x - d.x, sp.z - d.z) < 1.35) {
-            hit = true;
-            d.hp = Math.max(0, d.hp - sp.damage);
-            d.hitFlash = 0.14;
-            if (d.archetype === "SENTINEL" && d.isGuarding) {
-              d.isGuarding = false;
-              d.staggerTimer = 0.85;
-              soundEngine.playSwordParry();
-              this._showBanner("Sign Spell Broke Sentinel Guard!", "cyan", 1.4);
-            }
-            this._spawnBurst(sp.x, sp.y, sp.z, 0x38bdf8, 12);
-
-            if (d.hp <= 0) {
-              this._defeatDemon(d);
-            }
-            this._emitHud(true);
-            break;
-          }
-        }
-        if (hit) break;
-      }
-
-      if (hit || sp.life <= 0) {
-        this.scene.remove(sp.mesh);
-        this.playerSpells.splice(i, 1);
-      }
-    }
-
-    for (let i = this.demonProjectiles.length - 1; i >= 0; i--) {
-      const dp = this.demonProjectiles[i];
-      const prevX = dp.x;
-      const prevZ = dp.z;
-      dp.life -= dt;
-      dp.x += dp.vx * dt;
-      dp.z += dp.vz * dt;
-      dp.mesh.position.set(dp.x, dp.y, dp.z);
-      dp.mesh.rotation.y += dt * 5;
-
-      if (
-        dp.life <= 0 ||
-        this._isSegmentBlockedByWall(prevX, prevZ, dp.x, dp.z, 0.28) ||
-        !this._isPointStrictlyWalkable(dp.x, dp.z)
-      ) {
-        if (dp.life > 0) {
-          this._spawnBurst(prevX, dp.y, prevZ, 0xf97316, 6);
-        }
-        this.scene.remove(dp.mesh);
-        this.demonProjectiles.splice(i, 1);
-        continue;
-      }
-
-      const hitPlayer =
-        Math.hypot(dp.x - this.playerX, dp.z - this.playerZ) < 0.85 &&
-        this.playerY < 1.5 &&
-        !this._isDucking();
-
-      if (hitPlayer) {
-        this._spawnBurst(dp.x, dp.y, dp.z, 0xf43f5e, 10);
-        this._applyPlayerDamage("Demon Firebolt");
-        this.scene.remove(dp.mesh);
-        this.demonProjectiles.splice(i, 1);
-      }
     }
   }
 
@@ -2988,7 +3100,7 @@ export class AncientCityEngine {
     if (!this.onHudUpdate) return;
     if (!force && this.phase === "TITLE") return;
 
-    const spellTier = this._getSpellTier();
+    const bladeRank = this._getBladeRank();
     const nearestDemon = this._getNearestActiveDemon();
     const currentDist = this.districts.find((d) => d.index === this.currentDistrictIndex);
     const theme = currentDist?.theme || DISTRICT_THEMES[this.currentDistrictIndex % DISTRICT_THEMES.length];
@@ -3005,17 +3117,26 @@ export class AncientCityEngine {
       objectiveText = `Find Waystone Relic (${waystonesCollected}/${waystonesRequired}) to Unseal Chest`;
     }
 
+    const demonsRemaining = currentDist
+      ? currentDist.demons.filter((dm) => !dm.dead).length
+      : 0;
+
     this.onHudUpdate({
       phase: this.phase,
       hp: this.hp,
       maxHp: this.maxHp,
+      hpPercent: Math.max(0, Math.min(100, Math.round((this.hp / this.maxHp) * 100))),
       hasShield: this.hasShield,
       weaponPower: this.weaponPower,
-      spellTier,
-      spellTierName: getSpellTierName(spellTier),
+      bladeRank,
+      bladeRankName: getBladeRankName(bladeRank, this.weaponPower),
+      adrenaline: Math.round(this.adrenaline),
+      monsterDamageBonus: this.monsterDamageBonus,
+      monsterHitDamage: 22 + this.monsterDamageBonus,
       comboMultiplier: this.comboMultiplier,
       crystals: this.crystals,
       demonsDefeated: this.demonsDefeated,
+      demonsRemaining,
       districtsExplored: this.districtsExplored,
       districtName: theme.name,
       districtSubtitle: theme.subtitle,
@@ -3029,6 +3150,7 @@ export class AncientCityEngine {
       slashComboStep: this.slashComboStep,
       canRespawnCheckpoint: Boolean(this.activeCheckpoint),
       checkpointLabel: this.activeCheckpoint?.routeName || null,
+      combatCallout: this.combatCallout,
       nearestDemon: nearestDemon
         ? {
             label: nearestDemon.label,
@@ -3039,6 +3161,7 @@ export class AncientCityEngine {
             hp: nearestDemon.hp,
             maxHp: nearestDemon.maxHp,
             isCursed: nearestDemon.isCursed,
+            attackDamage: this._getDemonDamage(nearestDemon),
           }
         : null,
       activeQuiz: this.activeQuiz
@@ -3077,6 +3200,9 @@ export class AncientCityEngine {
     }
 
     this._clearAllDistricts();
+    this.particleGeo?.dispose();
+    for (const mat of this.particleMats.values()) mat?.dispose();
+    this.particleMats.clear();
     this.floorTex?.dispose();
     this.wallTex?.dispose();
     this.shadowTex?.dispose();

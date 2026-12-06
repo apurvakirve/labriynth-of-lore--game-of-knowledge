@@ -124,8 +124,9 @@ export function formatSelectionBadge(selection) {
   return selection.classOrCourse;
 }
 
-export function getSpellTierName(tier) {
-  if (tier === 1) return "Blue Energy Bolt";
-  if (tier === 2) return "Twin Geometric Beams";
-  return "Hyper-Cube Plasma Blast";
+export function getBladeRankName(rank, weaponPower = 24) {
+  if (weaponPower <= 16) return "Dulled Steel";
+  if (rank === 1) return "Tempered Silver";
+  if (rank === 2) return "Runed Silver";
+  return "Masterwork Blade";
 }

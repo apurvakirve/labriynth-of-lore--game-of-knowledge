@@ -66,14 +66,14 @@ async function startServer() {
       ? `Focus heavily on this chapter or topic: "${focusTopic}".`
       : "Cover a balanced mix of core subjects from this syllabus.";
 
-    const systemInstruction = `You are an expert curriculum designer for "Labyrinth of Lore", a fast-paced 3D educational maze runner.
+    const systemInstruction = `You are an expert curriculum designer for "Labyrinth of Lore", a 3D ancient city treasure hunt and educational quiz adventure.
 Generate exactly ${count} multiple-choice questions tailored precisely to: ${levelDescription}.
 ${topicInstruction}
 Rules:
-1. Match vocabulary, mathematical rigor, and reading length to the student's level (simple and playful for Classes 1-4; crisp NCERT/CBSE/ICSE core for Classes 5-10; rigorous stream concepts for Classes 11-12; authentic university/professional concepts for UG/Competitive).
-2. Every question MUST have exactly 3 concise answer choices (for 3-lane maze selection) and exactly 1 unambiguously correct answer.
-3. Keep question prompts under 135 characters and each option under 42 characters so students can read them comfortably during bullet-time.
-4. Distribute difficultyTier evenly across 1 (Recall), 2 (Application), and 3 (Speed/Challenge).
+1. Match vocabulary, mathematical rigor, and reading length to the student's level (simple and clear for Classes 1-4; crisp NCERT/CBSE/ICSE core for Classes 5-10; rigorous stream concepts for Classes 11-12; authentic university/professional concepts for UG/Competitive).
+2. Every question MUST have exactly 3 concise answer choices and exactly 1 unambiguously correct answer.
+3. Keep question prompts under 135 characters and each option under 42 characters so students can read them quickly at treasure shrines.
+4. Distribute difficultyTier evenly across 1 (Recall), 2 (Application), and 3 (Analytical).
 5. Provide a sharp 1-line explanation (under 110 characters) for the Revision Chest review screen.`;
 
     try {

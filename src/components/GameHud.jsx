@@ -5,11 +5,11 @@ import {
   Flag,
   Flame,
   Gem,
-  Heart,
   Lock,
   Pause,
   Play,
   Shield,
+  Skull,
   Sword,
   Volume2,
   VolumeX,
@@ -75,27 +75,27 @@ function MoveJoystick({ onAnalogMove }) {
       onLostPointerCapture={() => {
         if (pointerIdRef.current !== null) resetStick();
       }}
-      className="relative w-[134px] h-[134px] sm:w-[144px] sm:h-[144px] rounded-full bg-[#18130d]/92 border-2 border-[#b68938]/75 shadow-xl touch-none select-none cursor-grab active:cursor-grabbing flex items-center justify-center"
+      className="relative w-[134px] h-[134px] sm:w-[144px] sm:h-[144px] rounded-full bg-[#16120f]/94 border border-[#785e3a] shadow-[inset_0_2px_10px_rgba(0,0,0,0.75),0_10px_24px_rgba(0,0,0,0.55)] touch-none select-none cursor-grab active:cursor-grabbing flex items-center justify-center"
     >
-      <div className="absolute inset-3 rounded-full border border-[#8e6728]/45 pointer-events-none" />
-      <span className="absolute top-2 left-1/2 -translate-x-1/2 text-[10px] font-mono-num font-bold text-amber-200/80 pointer-events-none">
+      <div className="absolute inset-3 rounded-full border border-[#594429]/60 pointer-events-none" />
+      <span className="absolute top-2 left-1/2 -translate-x-1/2 text-[10px] font-mono-num font-bold text-[#cbb894] pointer-events-none">
         W
       </span>
-      <span className="absolute bottom-2 left-1/2 -translate-x-1/2 text-[10px] font-mono-num font-bold text-amber-200/70 pointer-events-none">
+      <span className="absolute bottom-2 left-1/2 -translate-x-1/2 text-[10px] font-mono-num font-bold text-[#a99470] pointer-events-none">
         S
       </span>
-      <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[10px] font-mono-num font-bold text-amber-200/75 pointer-events-none">
+      <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[10px] font-mono-num font-bold text-[#b8a37e] pointer-events-none">
         A
       </span>
-      <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[10px] font-mono-num font-bold text-amber-200/75 pointer-events-none">
+      <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[10px] font-mono-num font-bold text-[#b8a37e] pointer-events-none">
         D
       </span>
 
       <div
-        className={`w-13 h-13 rounded-full border-2 shadow-lg flex items-center justify-center pointer-events-none transition-colors ${
+        className={`w-13 h-13 rounded-full border shadow-lg flex items-center justify-center pointer-events-none transition-colors ${
           knob.active
-            ? "bg-amber-400 border-amber-100 text-stone-950"
-            : "bg-[#2e2317] border-[#c58b2b] text-amber-200"
+            ? "bg-[#9c6f29] border-[#e7cfa2] text-[#fff8ea]"
+            : "bg-[#282019] border-[#8b6b3e] text-[#d8c39b]"
         }`}
         style={{
           transform: `translate(${knob.x}px, ${knob.y}px)`,
@@ -140,21 +140,22 @@ export default function GameHud({
   onJump,
   onDuckHold,
   onSlash,
-  onCastHold,
   onOpenChest,
   onAnswerQuiz,
 }) {
   const {
     phase,
-    hp,
-    maxHp,
+    hpPercent = 100,
     hasShield,
     weaponPower,
-    spellTier,
-    spellTierName,
+    bladeRank,
+    bladeRankName,
+    adrenaline = 0,
+    monsterDamageBonus,
     comboMultiplier,
     crystals,
     demonsDefeated,
+    demonsRemaining = 0,
     districtsExplored,
     districtName,
     objectiveText,
@@ -165,6 +166,7 @@ export default function GameHud({
     sprinting,
     nearbyChest,
     slashComboStep,
+    combatCallout,
     nearestDemon,
     activeQuiz,
     miniMap,
@@ -172,103 +174,154 @@ export default function GameHud({
     bannerTone,
   } = hud;
 
+  const isDulled = weaponPower <= 16;
+  const isLowHp = hpPercent <= 30;
+  const whirlwindReady = adrenaline >= 100;
+
   const bannerColors =
     bannerTone === "gold"
-      ? "bg-[#f7eedb]/96 border-[#b68938] text-[#241a10]"
+      ? "bg-[#f3ead8] border-[#8c6936] text-[#1f1710]"
       : bannerTone === "red"
-        ? "bg-[#3d111b]/95 border-rose-400/75 text-rose-50"
-        : "bg-[#0d1f3a]/95 border-sky-400/75 text-sky-50";
+        ? "bg-[#361217]/96 border-[#a83846] text-[#fcecee]"
+        : "bg-[#1a1511]/95 border-[#8c6936] text-[#f3ead8]";
 
   return (
     <div className="fixed inset-0 z-10 pointer-events-none flex flex-col justify-between p-3 sm:p-5">
       {/* Top HUD Bar */}
       <div className="flex flex-wrap items-start justify-between gap-3">
-        {/* Left: Core Explorer Vitals & G.One Gauntlet */}
-        <div className="pointer-events-auto bg-[#18130d]/92 border border-[#b68938]/70 rounded-2xl px-4 py-2.5 shadow-lg flex flex-col gap-1.5">
-          <div className="flex flex-wrap items-center gap-3.5">
-            <div className="flex items-center gap-1" aria-label={`Health ${hp} of ${maxHp}`}>
-              {Array.from({ length: maxHp }).map((_, idx) => (
-                <Heart
-                  key={idx}
-                  className={`w-4 h-4 ${
-                    idx < hp ? "text-emerald-400 fill-emerald-400" : "text-stone-700"
+        {/* Left: Percentage Vitality Bar, Adrenaline, Silver Blade & Monster Threat */}
+        <div className="pointer-events-auto bg-[#16120f]/94 border border-[#785e3a] rounded-xl px-4 py-2.5 shadow-[inset_0_1px_0_rgba(255,235,200,0.08),0_10px_24px_rgba(0,0,0,0.55)] flex flex-col gap-2 min-w-[260px]">
+          <div className="flex items-center justify-between gap-4">
+            <div className="flex items-center gap-2.5 flex-1">
+              <span className="text-xs font-semibold text-[#d8c39b]">Vitality</span>
+              <div
+                className="w-28 sm:w-32 h-2.5 bg-[#29201a] rounded-full overflow-hidden border border-[#544028]"
+                role="progressbar"
+                aria-valuenow={hpPercent}
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-label={`Vitality ${hpPercent}%`}
+              >
+                <div
+                  className={`h-full transition-all duration-150 ${
+                    isLowHp ? "bg-[#d94452]" : "bg-[#b33240]"
                   }`}
+                  style={{ width: `${hpPercent}%` }}
                 />
-              ))}
+              </div>
+              <span
+                className={`font-mono-num text-sm font-bold ${
+                  isLowHp ? "text-[#f29aa4]" : "text-[#f6efe0]"
+                }`}
+              >
+                {hpPercent}%
+              </span>
+              {isLowHp && (
+                <span className="text-[11px] font-bold text-[#f29aa4]">Low!</span>
+              )}
             </div>
 
-            <div className="text-xs text-stone-200 flex items-center gap-1.5">
-              <Zap className="w-3.5 h-3.5 text-sky-400" />
-              <span className="font-bold text-white">Tier {spellTier}</span>
-              <span className="text-stone-300 hidden md:inline">· {spellTierName}</span>
-              <span className="font-mono-num text-sky-300 font-bold ml-1">
+            {hasShield && (
+              <div className="text-xs font-semibold text-[#e5b963] flex items-center gap-1 shrink-0">
+                <Shield className="w-3.5 h-3.5" />
+                <span>Aegis</span>
+              </div>
+            )}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#e5dac6]">
+            <div className="flex items-center gap-1.5">
+              <Sword className={`w-3.5 h-3.5 ${isDulled ? "text-[#9ca3af]" : "text-[#d4a448]"}`} />
+              <span className="font-semibold text-[#f6efe0]">Rank {bladeRank}</span>
+              <span className="text-[#baa786] hidden md:inline">· {bladeRankName}</span>
+              <span
+                className={`font-mono-num font-bold ml-0.5 ${
+                  isDulled ? "text-[#e07a85]" : "text-[#e5b963]"
+                }`}
+              >
                 {weaponPower} PWR
               </span>
             </div>
 
-            {comboMultiplier > 1 && (
-              <div className="text-xs font-mono-num font-bold text-amber-300">
-                ×{comboMultiplier} Combo
+            <div className="flex items-center gap-1.5">
+              <Zap className={`w-3.5 h-3.5 ${whirlwindReady ? "text-[#fde68a]" : "text-[#9f7b44]"}`} />
+              <span className={whirlwindReady ? "font-bold text-[#fde68a]" : "text-[#baa786]"}>
+                {whirlwindReady ? "Whirlwind Ready!" : `Fury ${adrenaline}%`}
+              </span>
+            </div>
+
+            {monsterDamageBonus > 0 && (
+              <div className="font-semibold text-[#f29aa4] flex items-center gap-1">
+                <Skull className="w-3.5 h-3.5 text-[#d14d5c]" />
+                <span className="font-mono-num">Enemy +{monsterDamageBonus}% DMG</span>
               </div>
             )}
 
-            {hasShield && (
-              <div className="text-xs font-semibold text-cyan-300 flex items-center gap-1">
-                <Shield className="w-3.5 h-3.5" />
-                <span>Shield</span>
+            {comboMultiplier > 1 && (
+              <div className="font-mono-num font-bold text-[#e5b963]">
+                ×{comboMultiplier} Streak
               </div>
             )}
           </div>
 
           {checkpointLabel && (
-            <div className="flex items-center gap-1.5 text-[11px] text-amber-200/90">
-              <Flag className="w-3 h-3 text-amber-400 shrink-0" />
+            <div className="flex items-center gap-1.5 text-[11px] text-[#cbb894]">
+              <Flag className="w-3 h-3 text-[#c89643] shrink-0" />
               <span className="truncate">Checkpoint: {checkpointLabel}</span>
             </div>
           )}
         </div>
 
-        {/* Center: District Biome, Objective & Nearest Demon Bar */}
+        {/* Center: District Header, Objective & Close-Combat Duel Bar */}
         <div className="flex flex-col items-center gap-2">
-          <div className="bg-[#f7eedb]/95 border-2 border-[#b68938] rounded-2xl px-4 py-2 text-center shadow-lg">
-            <div className="flex items-center justify-center gap-2 text-xs text-[#5c452a]">
-              <Compass className="w-3.5 h-3.5 text-[#8f5b12]" />
-              <span className="font-display text-base font-bold text-[#1e140a]">
+          <div className="bg-[#f3ead8] border border-[#8c6936] rounded-xl px-4 py-2 text-center shadow-[0_10px_28px_rgba(0,0,0,0.48)]">
+            <div className="flex items-center justify-center gap-2 text-xs text-[#544028]">
+              <Compass className="w-3.5 h-3.5 text-[#754f16]" />
+              <span className="font-display text-base font-bold text-[#18110b]">
                 District {districtsExplored} · {districtName}
               </span>
-              <span aria-hidden="true" className="text-[#a98b58] hidden sm:inline">·</span>
+              <span aria-hidden="true" className="text-[#9f7b44] hidden sm:inline">·</span>
               <span className="truncate max-w-[150px] font-medium hidden sm:inline">
                 {selectionLabel}
               </span>
             </div>
-            <div className="text-[11px] font-semibold text-[#7c4e0b] mt-0.5">
+            <div className="text-[11px] font-semibold text-[#6b4612] mt-0.5">
               {objectiveText}
+              {demonsRemaining > 0 ? ` · ${demonsRemaining} Foes Left for Purge Bonus` : " · District Cleared!"}
             </div>
           </div>
 
+          {combatCallout && phase === "EXPLORE" && (
+            <div className="bg-[#16120f]/95 border border-[#c89643] rounded-lg px-3.5 py-1 text-xs font-mono-num font-bold text-[#fde68a] shadow-lg">
+              {combatCallout}
+            </div>
+          )}
+
           {nearestDemon && phase === "EXPLORE" && (
-            <div className="bg-[#18130d]/95 border border-orange-400/65 rounded-xl px-4 py-2 min-w-[260px] shadow-md">
+            <div className="bg-[#16120f]/95 border border-[#8b4c2f] rounded-xl px-4 py-2 min-w-[275px] shadow-[0_10px_24px_rgba(0,0,0,0.6)]">
               <div className="flex items-center justify-between gap-3 text-xs mb-0.5">
-                <span className={nearestDemon.isCursed ? "text-rose-300 font-bold" : "text-orange-300 font-bold"}>
+                <span className={nearestDemon.isCursed ? "text-[#f29aa4] font-bold" : "text-[#e5b963] font-bold"}>
                   {nearestDemon.label}
                 </span>
-                <span className="font-mono-num text-stone-200">
+                <span className="font-mono-num text-[#e5dac6]">
                   {nearestDemon.hp}/{nearestDemon.maxHp}
                 </span>
               </div>
-              <div className="flex items-center justify-between gap-2 text-[10px] mb-1.5">
-                <span className="text-stone-300">{nearestDemon.traitTag}</span>
+              <div className="flex items-center justify-between gap-2 text-[11px] mb-1.5">
+                <span className="text-[#baa786]">
+                  {nearestDemon.traitTag} · Hits {nearestDemon.attackDamage}% HP
+                </span>
                 {nearestDemon.combatState === "WINDUP" ? (
-                  <span className="font-bold text-rose-300">STRIKING — DODGE!</span>
+                  <span className="font-bold text-[#f29aa4]">STRIKING — DODGE!</span>
                 ) : nearestDemon.combatState === "STAGGER" ? (
-                  <span className="font-bold text-sky-300">STAGGERED!</span>
+                  <span className="font-bold text-[#93c5fd]">STAGGERED!</span>
                 ) : nearestDemon.isGuarding ? (
-                  <span className="font-bold text-amber-300">SHIELD GUARD</span>
+                  <span className="font-bold text-[#e5b963]">SHIELD GUARD</span>
                 ) : null}
               </div>
-              <div className="w-full h-2 bg-stone-800 rounded-full overflow-hidden">
+              <div className="w-full h-2 bg-[#2b221c] rounded-full overflow-hidden border border-[#4a3a2c]">
                 <div
-                  className={nearestDemon.isCursed ? "h-full bg-rose-500 transition-all duration-100" : "h-full bg-orange-500 transition-all duration-100"}
+                  className={nearestDemon.isCursed ? "h-full bg-[#b93848] transition-all duration-100" : "h-full bg-[#c96a2b] transition-all duration-100"}
                   style={{
                     width: `${Math.max(0, (nearestDemon.hp / nearestDemon.maxHp) * 100)}%`,
                   }}
@@ -278,16 +331,16 @@ export default function GameHud({
           )}
         </div>
 
-        {/* Right: Crystals, Demons, Audio/Pause & Mini-Map */}
+        {/* Right: Gold, Demons Slain, Audio/Pause & Mini-Map */}
         <div className="pointer-events-auto flex flex-col items-end gap-2">
           <div className="flex items-center gap-2">
-            <div className="bg-[#18130d]/92 border border-[#b68938]/70 rounded-xl px-3.5 py-2 flex items-center gap-3 text-xs shadow-md">
-              <div className="flex items-center gap-1.5 font-mono-num font-bold text-amber-300">
-                <Gem className="w-4 h-4 text-amber-400" />
+            <div className="bg-[#16120f]/94 border border-[#785e3a] rounded-xl px-3.5 py-2 flex items-center gap-3 text-xs shadow-md">
+              <div className="flex items-center gap-1.5 font-mono-num font-bold text-[#e5b963]">
+                <Gem className="w-4 h-4 text-[#c89643]" />
                 <span>{crystals}</span>
               </div>
-              <div className="flex items-center gap-1 font-mono-num text-stone-200">
-                <Flame className="w-3.5 h-3.5 text-orange-400" />
+              <div className="flex items-center gap-1 font-mono-num text-[#e5dac6]">
+                <Flame className="w-3.5 h-3.5 text-[#c96a2b]" />
                 <span>{demonsDefeated}</span>
               </div>
             </div>
@@ -296,9 +349,9 @@ export default function GameHud({
               type="button"
               onClick={onToggleMute}
               aria-label={muted ? "Unmute" : "Mute"}
-              className="p-2.5 rounded-xl bg-[#18130d]/92 border border-[#b68938]/70 text-stone-100 hover:border-amber-300 cursor-pointer shadow-md"
+              className="p-2.5 rounded-xl bg-[#16120f]/94 border border-[#785e3a] text-[#ebe1ce] hover:border-[#c89643] cursor-pointer shadow-md"
             >
-              {muted ? <VolumeX className="w-4 h-4 text-rose-400" /> : <Volume2 className="w-4 h-4 text-amber-300" />}
+              {muted ? <VolumeX className="w-4 h-4 text-[#d14d5c]" /> : <Volume2 className="w-4 h-4 text-[#d4a448]" />}
             </button>
 
             {phase === "EXPLORE" && (
@@ -306,7 +359,7 @@ export default function GameHud({
                 type="button"
                 onClick={onPause}
                 aria-label="Pause"
-                className="p-2.5 rounded-xl bg-[#18130d]/92 border border-[#b68938]/70 text-stone-100 hover:border-amber-300 cursor-pointer shadow-md"
+                className="p-2.5 rounded-xl bg-[#16120f]/94 border border-[#785e3a] text-[#ebe1ce] hover:border-[#c89643] cursor-pointer shadow-md"
               >
                 <Pause className="w-4 h-4" />
               </button>
@@ -321,7 +374,7 @@ export default function GameHud({
       {bannerMessage && (
         <div className="self-center mt-2">
           <div
-            className={`px-4 py-2 rounded-xl border-2 text-xs sm:text-sm font-bold shadow-xl ${bannerColors}`}
+            className={`px-4 py-2 rounded-xl border text-xs sm:text-sm font-bold shadow-xl ${bannerColors}`}
           >
             {bannerMessage}
           </div>
@@ -330,36 +383,36 @@ export default function GameHud({
 
       {/* Dual-Quiz Chest Modal Overlay */}
       {(phase === "QUIZ_1" || phase === "QUIZ_2") && activeQuiz && (
-        <div className="pointer-events-auto self-center my-auto w-full max-w-2xl bg-[#f7eedb]/97 border-2 border-[#b68938] rounded-2xl p-5 sm:p-7 shadow-2xl text-[#241a10]">
+        <div className="pointer-events-auto self-center my-auto w-full max-w-2xl bg-[#f3ead8] border-2 border-[#8c6936] rounded-xl p-5 sm:p-7 shadow-[0_24px_60px_rgba(0,0,0,0.72)] text-[#1f1710]">
           <div className="flex items-center justify-between gap-4 text-xs mb-2">
-            <span className="font-bold text-[#8f5b12] uppercase tracking-wide">
+            <span className="font-bold text-[#754f16] tracking-wide">
               {activeQuiz.step === 1
-                ? "Quiz 1 of 2 · Gauntlet Power-Up"
-                : "Quiz 2 of 2 · Gate & Portal Unlock"}
+                ? "Trial 1 of 2 · Silver Blade Tempering"
+                : "Trial 2 of 2 · Gate & Portal Passage"}
               {" · "}
               {activeQuiz.question.subject}
             </span>
-            <span className="font-mono-num font-bold text-[#16314c]">
+            <span className="font-mono-num font-bold text-[#1f1710]">
               {Math.max(0, activeQuiz.timeRemaining).toFixed(1)}s
             </span>
           </div>
 
-          <div className="w-full h-2 bg-[#dfd0ae] rounded-full overflow-hidden mb-4 border border-[#c8ae7d]">
+          <div className="w-full h-2 bg-[#dfd2b9] rounded-full overflow-hidden mb-4 border border-[#bfa373]">
             <div
-              className={activeQuiz.step === 1 ? "h-full bg-[#0284c7]" : "h-full bg-[#b87b1f]"}
+              className={activeQuiz.step === 1 ? "h-full bg-[#235c54]" : "h-full bg-[#8e6220]"}
               style={{
                 width: `${Math.max(0, (activeQuiz.timeRemaining / activeQuiz.totalTime) * 100)}%`,
               }}
             />
           </div>
 
-          <h2 className="text-base sm:text-lg font-bold text-[#1e140a] leading-snug mb-2">
+          <h2 className="text-base sm:text-lg font-bold text-[#18110b] leading-snug mb-2">
             {activeQuiz.question.prompt}
           </h2>
-          <p className="text-xs text-[#5c452a] mb-4">
+          <p className="text-xs text-[#544028] mb-4">
             {activeQuiz.step === 1
-              ? "Answer correctly to upgrade your G.One spell tier and Weapon Power."
-              : "Answer correctly to open the Golden Avenue & Ancient Portal; wrong opens the Cursed Catacomb route."}
+              ? "Correct strengthens your Silver Sword. Wrong weakens your blade and makes monster strikes deadlier."
+              : "Correct unlocks the Golden Avenue & Portal. Wrong weakens your blade, empowers monsters, and opens the Cursed Detour & Portal forward."}
           </p>
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
@@ -368,9 +421,9 @@ export default function GameHud({
                 key={idx}
                 type="button"
                 onClick={() => onAnswerQuiz(idx)}
-                className="text-left px-3.5 py-3 rounded-xl bg-[#fbf4e4] hover:bg-[#e8d5ac] border border-[#c8ae7d] hover:border-[#8f5b12] text-sm font-medium text-[#241a10] transition-colors flex items-start gap-2.5 cursor-pointer"
+                className="text-left px-3.5 py-3 rounded-lg bg-[#fbf6ea] hover:bg-[#e6d7ba] border border-[#bfa373] hover:border-[#754f16] text-sm font-medium text-[#1f1710] transition-colors flex items-start gap-2.5 cursor-pointer"
               >
-                <span className="font-mono-num font-bold text-[#8f5b12] shrink-0">
+                <span className="font-mono-num font-bold text-[#754f16] shrink-0">
                   {idx + 1}.
                 </span>
                 <span>{opt}</span>
@@ -380,14 +433,14 @@ export default function GameHud({
         </div>
       )}
 
-      {/* Bottom Manual Controls: Left Movement Pad + Right Action Cluster */}
+      {/* Bottom Manual Controls: Left Movement Pad + Right 4-Action Combat Cluster */}
       {phase === "EXPLORE" && (
         <div className="mt-auto flex items-end justify-between gap-4 pt-2">
           {/* Bottom-Left Analog Joystick */}
           <div className="pointer-events-auto flex flex-col items-start gap-1.5">
             <MoveJoystick onAnalogMove={onAnalogMove} />
-            <div className="text-[10px] font-medium text-stone-300/85 pl-1 hidden sm:block">
-              WASD / Stick Move · Drag Turn · Click Slash · F / R-Click Sign
+            <div className="text-[11px] font-medium text-[#d6c9b2] pl-1 hidden sm:block drop-shadow">
+              WASD / Stick Move · Drag Turn · Click / J Sword Slash · E Chest
             </div>
           </div>
 
@@ -397,17 +450,17 @@ export default function GameHud({
               type="button"
               disabled={!nearbyChest}
               onClick={onOpenChest}
-              className={`flex items-center gap-2 px-4 py-2.5 rounded-xl border text-xs sm:text-sm font-bold transition-colors whitespace-nowrap shadow-lg ${
+              className={`flex items-center gap-2 px-4 py-2.5 rounded-lg border text-xs sm:text-sm font-bold transition-colors whitespace-nowrap shadow-lg ${
                 nearbyChest && !chestSealed
-                  ? "bg-amber-400 hover:bg-amber-300 border-amber-200 text-stone-950 cursor-pointer"
+                  ? "bg-[#9c6f29] hover:bg-[#865e21] border-[#e7cfa2] text-[#fff8ea] cursor-pointer"
                   : nearbyChest && chestSealed
-                    ? "bg-[#3d111b]/95 border-rose-400/75 text-rose-100 cursor-pointer"
-                    : "bg-[#18130d]/82 border-[#5a4424]/60 text-stone-400 cursor-not-allowed"
+                    ? "bg-[#361217]/95 border-[#a83846] text-[#fcecee] cursor-pointer"
+                    : "bg-[#16120f]/86 border-[#4e3d26] text-[#9b8970] cursor-not-allowed"
               }`}
             >
               {nearbyChest && chestSealed ? (
                 <>
-                  <Lock className="w-4 h-4 text-rose-300" />
+                  <Lock className="w-4 h-4 text-[#f29aa4]" />
                   <span>
                     Sealed · Find Waystone ({waystonesCollected}/{waystonesRequired})
                   </span>
@@ -420,14 +473,14 @@ export default function GameHud({
               )}
             </button>
 
-            <div className="grid grid-cols-3 sm:grid-cols-5 gap-2 bg-[#18130d]/90 border border-[#b68938]/65 rounded-2xl p-2.5 shadow-xl">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 bg-[#16120f]/94 border border-[#785e3a] rounded-xl p-2 shadow-[inset_0_1px_0_rgba(255,235,200,0.08),0_12px_28px_rgba(0,0,0,0.6)]">
               <button
                 type="button"
                 onClick={onToggleSprint}
-                className={`px-3 py-2.5 rounded-xl border text-xs font-bold flex flex-col items-center justify-center min-w-[68px] cursor-pointer transition-colors ${
+                className={`px-3 py-2.5 rounded-lg border text-xs font-bold flex flex-col items-center justify-center min-w-[70px] cursor-pointer transition-colors whitespace-nowrap ${
                   sprinting
-                    ? "bg-amber-400 text-stone-950 border-amber-200"
-                    : "bg-[#2a2117] hover:bg-[#3a2d1f] text-stone-100 border-[#8e6728]"
+                    ? "bg-[#9c6f29] text-[#fff8ea] border-[#e7cfa2]"
+                    : "bg-[#251d17] hover:bg-[#32271e] text-[#ebe1ce] border-[#6d5432]"
                 }`}
               >
                 <span>{sprinting ? "RUN" : "WALK"}</span>
@@ -440,7 +493,7 @@ export default function GameHud({
                   e.preventDefault();
                   onJump();
                 }}
-                className="px-3 py-2.5 rounded-xl bg-[#2a2117] hover:bg-[#3a2d1f] active:bg-[#c58b2b] active:text-[#1a1106] border border-[#8e6728] text-stone-100 text-xs font-bold flex flex-col items-center justify-center min-w-[68px] touch-none select-none cursor-pointer"
+                className="px-3 py-2.5 rounded-lg bg-[#251d17] hover:bg-[#32271e] active:bg-[#9c6f29] active:text-[#fff8ea] border border-[#6d5432] text-[#ebe1ce] text-xs font-bold flex flex-col items-center justify-center min-w-[70px] touch-none select-none cursor-pointer whitespace-nowrap"
               >
                 <span>JUMP</span>
                 <span className="text-[10px] font-mono-num opacity-80">Space</span>
@@ -449,7 +502,7 @@ export default function GameHud({
               <HoldButton
                 ariaLabel="Duck or Dodge (C / Ctrl)"
                 onHoldChange={onDuckHold}
-                className="px-3 py-2.5 rounded-xl bg-[#2a2117] hover:bg-[#3a2d1f] active:bg-[#c58b2b] active:text-[#1a1106] border border-[#8e6728] text-stone-100 text-xs font-bold flex flex-col items-center justify-center min-w-[68px]"
+                className="px-3 py-2.5 rounded-lg bg-[#251d17] hover:bg-[#32271e] active:bg-[#9c6f29] active:text-[#fff8ea] border border-[#6d5432] text-[#ebe1ce] text-xs font-bold flex flex-col items-center justify-center min-w-[70px] whitespace-nowrap"
               >
                 <span>DODGE</span>
                 <span className="text-[10px] font-mono-num opacity-80">C / Ctrl</span>
@@ -457,31 +510,29 @@ export default function GameHud({
 
               <button
                 type="button"
-                aria-label="Silver Sword Slash (J / Q / Left Click)"
+                aria-label="Silver Sword Slash (J / Q / Click)"
                 onPointerDown={(e) => {
                   e.preventDefault();
                   onSlash();
                 }}
-                className="px-3.5 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 active:bg-amber-200 border border-amber-100 text-stone-950 text-xs font-bold flex flex-col items-center justify-center min-w-[82px] shadow-lg touch-none select-none cursor-pointer"
+                className={`px-4 py-2.5 rounded-lg border text-xs font-bold flex flex-col items-center justify-center min-w-[96px] shadow-md touch-none select-none cursor-pointer whitespace-nowrap transition-colors ${
+                  whirlwindReady
+                    ? "bg-[#b07b26] hover:bg-[#c48b2f] border-[#fde68a] text-[#fffbeb]"
+                    : "bg-[#8e6220] hover:bg-[#a37328] active:bg-[#b88435] border-[#dfbe83] text-[#fff8ea]"
+                }`}
               >
-                <span className="flex items-center gap-1">
+                <span className="flex items-center gap-1.5">
                   <Sword className="w-3.5 h-3.5" />
-                  <span>{slashComboStep > 0 ? `SLASH ×${slashComboStep}` : "SLASH"}</span>
+                  <span>
+                    {whirlwindReady
+                      ? "WHIRLWIND"
+                      : slashComboStep > 0
+                        ? `SLASH ×${slashComboStep}`
+                        : "SLASH"}
+                  </span>
                 </span>
                 <span className="text-[10px] font-mono-num opacity-85">J / Click</span>
               </button>
-
-              <HoldButton
-                ariaLabel="Cast G.One Sign Spell (F / Right Click)"
-                onHoldChange={onCastHold}
-                className="px-3.5 py-2.5 rounded-xl bg-sky-400 hover:bg-sky-300 active:bg-sky-200 border border-sky-200 text-slate-950 text-xs font-bold flex flex-col items-center justify-center min-w-[82px] shadow-lg"
-              >
-                <span className="flex items-center gap-1">
-                  <Zap className="w-3.5 h-3.5 fill-current" />
-                  <span>SIGN T{spellTier}</span>
-                </span>
-                <span className="text-[10px] font-mono-num opacity-85">F / R-Click</span>
-              </HoldButton>
             </div>
           </div>
         </div>
@@ -489,17 +540,17 @@ export default function GameHud({
 
       {/* Pause Overlay */}
       {phase === "PAUSED" && (
-        <div className="fixed inset-0 z-30 pointer-events-auto flex items-center justify-center bg-[#130e08]/72 p-4">
-          <div className="w-full max-w-sm bg-[#f7eedb] border-2 border-[#b68938] rounded-2xl p-6 text-center space-y-4 text-[#241a10] shadow-2xl">
-            <h2 className="font-display text-3xl font-bold text-[#1e140a]">Game Paused</h2>
-            <p className="text-sm text-[#5c452a]">
+        <div className="fixed inset-0 z-30 pointer-events-auto flex items-center justify-center bg-[#0d0a07]/75 p-4">
+          <div className="w-full max-w-sm bg-[#f3ead8] border-2 border-[#8c6936] rounded-xl p-6 text-center space-y-4 text-[#1f1710] shadow-2xl">
+            <h2 className="font-display text-3xl font-bold text-[#18110b]">Expedition Paused</h2>
+            <p className="text-sm text-[#544028]">
               Catch your breath before continuing through {districtName}.
             </p>
             <div className="flex flex-col gap-2.5 pt-2">
               <button
                 type="button"
                 onClick={onResume}
-                className="flex items-center justify-center gap-2 w-full py-3 rounded-xl bg-[#b87b1f] hover:bg-[#a36a14] text-[#fffaf0] font-semibold cursor-pointer"
+                className="flex items-center justify-center gap-2 w-full py-3 rounded-lg bg-[#8e6220] hover:bg-[#775017] text-[#faf4e8] font-semibold cursor-pointer"
               >
                 <Play className="w-4 h-4 fill-current" />
                 <span>Resume Exploration</span>
@@ -507,7 +558,7 @@ export default function GameHud({
               <button
                 type="button"
                 onClick={onReturnToTitle}
-                className="w-full py-2.5 rounded-xl bg-[#ead9b7] hover:bg-[#e1cb9e] border border-[#b68938] text-[#241a10] text-sm font-medium cursor-pointer"
+                className="w-full py-2.5 rounded-lg bg-[#e6d7ba] hover:bg-[#dcc7a1] border border-[#9f7b44] text-[#1f1710] text-sm font-medium cursor-pointer"
               >
                 Change Curriculum
               </button>

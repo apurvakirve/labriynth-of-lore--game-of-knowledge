@@ -64,12 +64,19 @@ export function buildRunnerRig(shadowTexture) {
     roughness: 0.28,
     metalness: 0.84,
   });
-  const blueGlowMat = new THREE.MeshStandardMaterial({
-    color: 0x38bdf8,
-    emissive: 0x0ea5e9,
-    emissiveIntensity: 2.3,
-    metalness: 0.2,
-    roughness: 0.2,
+  const medallionMat = new THREE.MeshStandardMaterial({
+    color: 0xd4a448,
+    emissive: 0x784810,
+    emissiveIntensity: 0.45,
+    metalness: 0.85,
+    roughness: 0.25,
+  });
+  const bladeInlayMat = new THREE.MeshStandardMaterial({
+    color: 0xe2e8f0,
+    emissive: 0x64748b,
+    emissiveIntensity: 0.35,
+    metalness: 0.9,
+    roughness: 0.18,
   });
 
   const makeLeg = (xOffset) => {
@@ -192,7 +199,7 @@ export function buildRunnerRig(shadowTexture) {
   potionPouch.position.set(-0.3, 0.9, 0);
   bodyGroup.add(potionPouch);
 
-  // Diagonal Witcher Baldric Strap & Glowing Wolf-Sign Medallion
+  // Diagonal Witcher Baldric Strap & Silver-Bronze Wolf Medallion
   const strap = new THREE.Mesh(
     new THREE.BoxGeometry(0.085, 0.76, 0.36),
     leatherMat,
@@ -201,11 +208,19 @@ export function buildRunnerRig(shadowTexture) {
   strap.rotation.z = 0.54;
   bodyGroup.add(strap);
 
-  const hartCore = new THREE.Mesh(
-    new THREE.OctahedronGeometry(0.095, 0),
-    blueGlowMat,
+  const medallionRing = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.09, 0.09, 0.032, 12),
+    silverMat,
   );
-  hartCore.position.set(0, 1.36, -0.19);
+  medallionRing.rotation.x = Math.PI / 2;
+  medallionRing.position.set(0, 1.36, -0.188);
+  bodyGroup.add(medallionRing);
+
+  const hartCore = new THREE.Mesh(
+    new THREE.OctahedronGeometry(0.055, 0),
+    medallionMat,
+  );
+  hartCore.position.set(0, 1.36, -0.205);
   bodyGroup.add(hartCore);
 
   // Back-sheathed Steel Sword in Diagonal Scabbard (classic dual-sword Witcher look)
@@ -332,8 +347,8 @@ export function buildRunnerRig(shadowTexture) {
   nose.position.set(0, -0.012, -0.188);
   headGroup.add(nose);
 
-  // Articulated Witcher Arms: Left holds Sign Gauntlet, Right wields the Silver Sword!
-  const makeArm = (xOffset, isLeftSignArm) => {
+  // Articulated Witcher Arms: Left wears leather vambrace, Right wields the Silver Sword
+  const makeArm = (xOffset) => {
     const armPivot = new THREE.Group();
     armPivot.position.set(xOffset, 1.5, 0);
 
@@ -367,21 +382,11 @@ export function buildRunnerRig(shadowTexture) {
     hand.position.y = -0.56;
     armPivot.add(hand);
 
-    if (isLeftSignArm) {
-      const wristRing = new THREE.Mesh(
-        new THREE.TorusGeometry(0.088, 0.022, 8, 16),
-        blueGlowMat,
-      );
-      wristRing.rotation.x = Math.PI / 2;
-      wristRing.position.y = -0.49;
-      armPivot.add(wristRing);
-    }
-
     return armPivot;
   };
 
-  const leftArm = makeArm(-0.37, true);
-  const rightArm = makeArm(0.37, false);
+  const leftArm = makeArm(-0.37);
+  const rightArm = makeArm(0.37);
   bodyGroup.add(leftArm, rightArm);
 
   // Drawn Witcher Silver Sword in Right Hand
@@ -411,35 +416,35 @@ export function buildRunnerRig(shadowTexture) {
   swordPivot.add(crossguard);
 
   const blade = new THREE.Mesh(
-    new THREE.BoxGeometry(0.065, 1.06, 0.022),
+    new THREE.BoxGeometry(0.068, 1.08, 0.022),
     silverMat,
   );
-  blade.position.y = 0.64;
+  blade.position.y = 0.65;
   blade.castShadow = true;
   swordPivot.add(blade);
 
   const bladeTip = new THREE.Mesh(
-    new THREE.ConeGeometry(0.034, 0.16, 4),
+    new THREE.ConeGeometry(0.035, 0.16, 4),
     silverMat,
   );
-  bladeTip.position.y = 1.24;
+  bladeTip.position.y = 1.26;
   bladeTip.rotation.y = Math.PI / 4;
   swordPivot.add(bladeTip);
 
   const swordRuneStrip = new THREE.Mesh(
-    new THREE.BoxGeometry(0.02, 0.78, 0.028),
-    blueGlowMat,
+    new THREE.BoxGeometry(0.02, 0.78, 0.026),
+    bladeInlayMat,
   );
   swordRuneStrip.position.y = 0.56;
   swordPivot.add(swordRuneStrip);
 
   rightArm.add(swordPivot);
 
-  // Sweeping Crescent Sword Slash Arc VFX
+  // Sweeping Crescent Steel Slash Arc VFX
   const slashArcMat = new THREE.MeshBasicMaterial({
-    color: 0xbae6fd,
+    color: 0xf1f5f9,
     transparent: true,
-    opacity: 0.85,
+    opacity: 0.75,
     side: THREE.DoubleSide,
   });
   const slashArc = new THREE.Mesh(
@@ -451,63 +456,17 @@ export function buildRunnerRig(shadowTexture) {
   slashArc.visible = false;
   bodyGroup.add(slashArc);
 
-  // Tier 1: Subtle G.One Blue Energy Gauntlet Orbiters
-  const tier1Sparks = new THREE.Group();
-  tier1Sparks.position.y = 1.25;
-  for (let i = 0; i < 4; i++) {
-    const shard = new THREE.Mesh(
-      new THREE.OctahedronGeometry(0.055, 0),
-      blueGlowMat,
-    );
-    const angle = (i / 4) * Math.PI * 2;
-    shard.position.set(Math.cos(angle) * 0.72, 0, Math.sin(angle) * 0.72);
-    tier1Sparks.add(shard);
-  }
-  bodyGroup.add(tier1Sparks);
-
-  // Tier 2: Twin Geometric Beams aura
-  const tier2Arcs = new THREE.Group();
-  tier2Arcs.position.y = 1.28;
-  const arcMat = new THREE.MeshBasicMaterial({
-    color: 0x38bdf8,
-    transparent: true,
-    opacity: 0.72,
-  });
-  const arc1 = new THREE.Mesh(new THREE.TorusGeometry(0.84, 0.028, 8, 28), arcMat);
-  arc1.rotation.x = Math.PI / 3;
-  const arc2 = new THREE.Mesh(new THREE.TorusGeometry(0.84, 0.028, 8, 28), arcMat);
-  arc2.rotation.x = -Math.PI / 3;
-  arc2.rotation.y = Math.PI / 4;
-  tier2Arcs.add(arc1, arc2);
-  tier2Arcs.visible = false;
-  bodyGroup.add(tier2Arcs);
-
-  // Tier 3: Hyper-Cube Plasma Blast matrix
-  const tier3Matrix = new THREE.Group();
-  tier3Matrix.position.y = 1.28;
-  const matrixWire = new THREE.Mesh(
-    new THREE.IcosahedronGeometry(1.1, 0),
-    new THREE.MeshBasicMaterial({
-      color: 0x7dd3fc,
-      wireframe: true,
-      transparent: true,
-      opacity: 0.58,
-    }),
-  );
-  tier3Matrix.add(matrixWire);
-  tier3Matrix.visible = false;
-  bodyGroup.add(tier3Matrix);
-
+  // Grounded golden-bronze protective ward ring when Aegis Shield pickup is active
   const shieldShell = new THREE.Mesh(
-    new THREE.IcosahedronGeometry(1.22, 1),
+    new THREE.TorusGeometry(0.95, 0.035, 8, 28),
     new THREE.MeshBasicMaterial({
-      color: 0x22d3ee,
-      wireframe: true,
+      color: 0xd4a448,
       transparent: true,
-      opacity: 0.52,
+      opacity: 0.65,
     }),
   );
-  shieldShell.position.y = 1.2;
+  shieldShell.rotation.x = Math.PI / 2;
+  shieldShell.position.y = 1.15;
   shieldShell.visible = false;
   bodyGroup.add(shieldShell);
 
@@ -522,9 +481,8 @@ export function buildRunnerRig(shadowTexture) {
     slashArc,
     scarfTail,
     hartCore,
-    tier1Sparks,
-    tier2Arcs,
-    tier3Matrix,
+    medallionMat,
+    bladeInlayMat,
     shieldShell,
     contactShadow,
   };
@@ -617,6 +575,7 @@ export function buildTreasureChest() {
   ring.position.y = 0.04;
   group.add(ring);
 
+  group.userData.refs = { lid, holoGem };
   return group;
 }
 
@@ -733,6 +692,7 @@ export function buildLanternMesh(isCursed) {
   cap.rotation.y = Math.PI / 4;
   group.add(cap);
 
+  group.userData.refs = { flame: housing };
   return group;
 }
 
@@ -1143,6 +1103,21 @@ export function buildDemonRig(shadowTexture, variantArg = "BERSERKER") {
   haloRing.position.set(0, 2.08, -0.52);
   body.add(haloRing);
 
+  const telegraphMat = new THREE.MeshBasicMaterial({
+    color: 0xef4444,
+    transparent: true,
+    opacity: 0.72,
+    side: THREE.DoubleSide,
+  });
+  const telegraphRing = new THREE.Mesh(
+    new THREE.RingGeometry(1.45, 2.35, 32),
+    telegraphMat,
+  );
+  telegraphRing.rotation.x = -Math.PI / 2;
+  telegraphRing.position.y = 0.05;
+  telegraphRing.visible = false;
+  root.add(telegraphRing);
+
   return {
     root,
     body,
@@ -1154,57 +1129,11 @@ export function buildDemonRig(shadowTexture, variantArg = "BERSERKER") {
     core,
     shieldMesh,
     glowMat,
+    telegraphRing,
+    telegraphMat,
     variant,
+    baseScale: palette.scale,
   };
-}
-
-export function buildPlayerSpellMesh(tier) {
-  const group = new THREE.Group();
-  const glowMat = new THREE.MeshStandardMaterial({
-    color: 0x7dd3fc,
-    emissive: 0x0ea5e9,
-    emissiveIntensity: 3.2,
-    roughness: 0.1,
-    metalness: 0.2,
-  });
-
-  if (tier === 1) {
-    const cube = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.28, 0.42), glowMat);
-    group.add(cube);
-  } else if (tier === 2) {
-    for (const dx of [-0.26, 0.26]) {
-      const prism = new THREE.Mesh(
-        new THREE.BoxGeometry(0.18, 0.18, 0.72),
-        glowMat,
-      );
-      prism.position.x = dx;
-      group.add(prism);
-    }
-  } else {
-    const inner = new THREE.Mesh(new THREE.OctahedronGeometry(0.32, 0), glowMat);
-    const outer = new THREE.Mesh(
-      new THREE.BoxGeometry(0.58, 0.58, 0.58),
-      new THREE.MeshBasicMaterial({
-        color: 0x38bdf8,
-        wireframe: true,
-      }),
-    );
-    group.add(inner, outer);
-  }
-
-  return group;
-}
-
-export function buildDemonProjectileMesh(isCursed) {
-  return new THREE.Mesh(
-    new THREE.OctahedronGeometry(0.28, 0),
-    new THREE.MeshStandardMaterial({
-      color: isCursed ? 0xff1e56 : 0xf97316,
-      emissive: isCursed ? 0xe11d48 : 0xea580c,
-      emissiveIntensity: 2.6,
-      roughness: 0.2,
-    }),
-  );
 }
 
 export function buildTrapMesh(kind, isCursed) {
@@ -1278,26 +1207,29 @@ export function buildCollectibleMesh(kind) {
     coin.position.y = 0.95;
     group.add(coin);
   } else if (kind === "SHIELD") {
-    const heart = new THREE.Mesh(
-      new THREE.OctahedronGeometry(0.28, 0),
+    // Gilded Aegis Buckler Emblem
+    const shieldDisc = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.38, 0.32, 0.12, 12),
       new THREE.MeshStandardMaterial({
-        color: 0x38bdf8,
-        emissive: 0x0284c7,
-        emissiveIntensity: 2.0,
-        roughness: 0.15,
-        metalness: 0.25,
+        color: 0xd4a448,
+        emissive: 0x854d0e,
+        emissiveIntensity: 0.85,
+        roughness: 0.28,
+        metalness: 0.82,
       }),
     );
-    heart.position.y = 1.05;
-    const cage = new THREE.Mesh(
-      new THREE.IcosahedronGeometry(0.5, 0),
-      new THREE.MeshBasicMaterial({
-        color: 0x7dd3fc,
-        wireframe: true,
+    shieldDisc.rotation.x = Math.PI / 2;
+    shieldDisc.position.y = 1.05;
+    const boss = new THREE.Mesh(
+      new THREE.SphereGeometry(0.15, 10, 8),
+      new THREE.MeshStandardMaterial({
+        color: 0xe2e8f0,
+        metalness: 0.9,
+        roughness: 0.2,
       }),
     );
-    cage.position.y = 1.05;
-    group.add(heart, cage);
+    boss.position.set(0, 1.05, 0.06);
+    group.add(shieldDisc, boss);
   } else {
     // HEALTH_ORB
     const orb = new THREE.Mesh(
@@ -1367,6 +1299,7 @@ export function buildCheckpointPadMesh() {
   post.position.set(1.35, 0.48, 0);
   group.add(post);
 
+  group.userData.refs = { ring, beacon };
   return group;
 }
 
@@ -1456,6 +1389,7 @@ export function buildPortalArchwayMesh() {
   portalCore.visible = false;
   group.add(portalCore);
 
+  group.userData.refs = { vortex, outerRing, innerRing, portalCore };
   return group;
 }
 
@@ -1501,6 +1435,7 @@ export function buildWaystoneRelicMesh() {
   cage.name = "waystoneCage";
   group.add(cage);
 
+  group.userData.refs = { crystal, cage };
   return group;
 }
 

@@ -120,13 +120,13 @@ export function createGateBannerTexture(title, subtitle, accentHex) {
   ctx.strokeRect(8, 8, 496, 176);
 
   ctx.fillStyle = accentHex;
-  ctx.font = "bold 40px Rajdhani, sans-serif";
+  ctx.font = "bold 34px Cinzel, Georgia, serif";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   ctx.fillText(title, 256, 72);
 
   ctx.fillStyle = "#f5e6c8";
-  ctx.font = "600 23px 'Space Grotesk', sans-serif";
+  ctx.font = "600 22px 'Plus Jakarta Sans', sans-serif";
   ctx.fillText(subtitle, 256, 128);
 
   const texture = new THREE.CanvasTexture(canvas);
@@ -147,7 +147,7 @@ export function createSignpostTexture(label) {
   ctx.strokeRect(2, 2, 252, 60);
 
   ctx.fillStyle = "#f7e8c4";
-  ctx.font = "bold 24px Rajdhani, sans-serif";
+  ctx.font = "bold 20px Cinzel, Georgia, serif";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   ctx.fillText(label, 128, 33);

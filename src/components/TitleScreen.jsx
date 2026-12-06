@@ -6,9 +6,9 @@ import {
   KeyRound,
   Play,
   Sparkles,
+  Sword,
   Volume2,
   VolumeX,
-  Zap,
 } from "lucide-react";
 import {
   EDUCATION_STAGES,
@@ -58,56 +58,56 @@ export default function TitleScreen({
   };
 
   return (
-    <div className="fixed inset-0 z-20 flex items-center justify-center p-4 sm:p-6 bg-[#130e08]/50 overflow-y-auto">
-      <div className="w-full max-w-4xl bg-[#f7eedb]/96 border-2 border-[#b68938] rounded-2xl shadow-2xl p-6 sm:p-8 my-auto text-[#241a10]">
+    <div className="fixed inset-0 z-20 flex items-center justify-center p-4 sm:p-6 bg-[#0d0a07]/62 overflow-y-auto">
+      <div className="w-full max-w-4xl bg-[#f3ead8] border-2 border-[#8c6936] rounded-xl shadow-[0_24px_60px_rgba(0,0,0,0.68)] p-6 sm:p-8 my-auto text-[#1f1710]">
         {/* Header Row */}
-        <div className="flex flex-wrap items-start justify-between gap-4 pb-4 border-b border-[#d5be90]">
+        <div className="flex flex-wrap items-start justify-between gap-4 pb-4 border-b border-[#cfb78a]">
           <div>
-            <p className="text-xs font-bold tracking-wider uppercase text-[#8f5b12]">
-              3D Ancient City Labyrinth · Educational Action Adventure
+            <p className="text-xs font-semibold tracking-wide text-[#754f16]">
+              Ancient City Labyrinth · Witcher Sword &amp; Lore Expedition
             </p>
-            <h1 className="font-display text-3xl sm:text-5xl font-bold tracking-tight text-[#1e140a] mt-1">
+            <h1 className="font-display text-3xl sm:text-5xl font-bold tracking-tight text-[#18110b] mt-1">
               Labyrinth of Lore
             </h1>
-            <p className="text-sm text-[#4f3b23] mt-1.5 max-w-2xl">
-              Explore winding sandstone bazaars, sunken aqueducts, and starlit observatories. Find Waystone Relics to unseal Shrine Chests, power up blue G.One spells, and step through Ancient Portals into new city districts.
+            <p className="text-sm text-[#453522] mt-1.5 max-w-2xl leading-relaxed">
+              Roam sandstone bazaars, sunken aqueducts, and starlit observatories. Gather Waystone Relics to unseal Shrine Chests, temper your silver blade with correct answers, duel patrolling monsters, and advance through ancient portals.
             </p>
           </div>
           <button
             type="button"
             onClick={onToggleMute}
             aria-label={muted ? "Unmute audio" : "Mute audio"}
-            className="flex items-center gap-2 px-3.5 py-2 rounded-xl bg-[#ead9b7] border border-[#b68938] text-[#241a10] hover:bg-[#e1cb9e] text-sm font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className="flex items-center gap-2 px-4 py-2 rounded-lg bg-[#e6d7ba] border border-[#9f7b44] text-[#1f1710] hover:bg-[#dcc7a1] text-sm font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
-            {muted ? <VolumeX className="w-4 h-4 text-[#9f2d42]" /> : <Volume2 className="w-4 h-4 text-[#8f5b12]" />}
+            {muted ? <VolumeX className="w-4 h-4 text-[#8b2635]" /> : <Volume2 className="w-4 h-4 text-[#754f16]" />}
             <span>{muted ? "Sound Off" : "Sound On"}</span>
           </button>
         </div>
 
-        {/* Concise 4-Card Exploration Loop Strip */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 mt-4">
-          <div className="bg-[#efe2c6] border border-[#d3bb8d] rounded-xl px-3 py-2 flex items-center gap-2 text-xs">
-            <Flag className="w-4 h-4 text-[#8f5b12] shrink-0" />
-            <span><strong className="text-[#1e140a]">Choose Routes</strong> · Save Path Checkpoints</span>
+        {/* Expedition Loop Summary */}
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-4 text-xs text-[#3b2c1a]">
+          <div className="bg-[#eae0cb] border border-[#cfb78a] rounded-lg px-3 py-2.5 flex items-center gap-2">
+            <Flag className="w-4 h-4 text-[#754f16] shrink-0" />
+            <span><strong className="text-[#18110b]">Choose Streets</strong> · Save Checkpoints</span>
           </div>
-          <div className="bg-[#efe2c6] border border-[#d3bb8d] rounded-xl px-3 py-2 flex items-center gap-2 text-xs">
-            <KeyRound className="w-4 h-4 text-[#0284c7] shrink-0" />
-            <span><strong className="text-[#1e140a]">Waystones</strong> · Unseal Vault Chests</span>
+          <div className="bg-[#eae0cb] border border-[#cfb78a] rounded-lg px-3 py-2.5 flex items-center gap-2">
+            <KeyRound className="w-4 h-4 text-[#235c54] shrink-0" />
+            <span><strong className="text-[#18110b]">Waystones</strong> · Unseal Chests</span>
           </div>
-          <div className="bg-[#efe2c6] border border-[#d3bb8d] rounded-xl px-3 py-2 flex items-center gap-2 text-xs">
-            <Zap className="w-4 h-4 text-[#0284c7] shrink-0" />
-            <span><strong className="text-[#1e140a]">Quiz Power-Up</strong> · Upgrade G.One Spells</span>
+          <div className="bg-[#eae0cb] border border-[#cfb78a] rounded-lg px-3 py-2.5 flex items-center gap-2">
+            <Sword className="w-4 h-4 text-[#8b2635] shrink-0" />
+            <span><strong className="text-[#18110b]">Parry &amp; Dodge</strong> · Build Whirlwind Fury</span>
           </div>
-          <div className="bg-[#efe2c6] border border-[#d3bb8d] rounded-xl px-3 py-2 flex items-center gap-2 text-xs">
-            <Compass className="w-4 h-4 text-[#8f5b12] shrink-0" />
-            <span><strong className="text-[#1e140a]">Biome Portals</strong> · New District & Blessings</span>
+          <div className="bg-[#eae0cb] border border-[#cfb78a] rounded-lg px-3 py-2.5 flex items-center gap-2">
+            <Compass className="w-4 h-4 text-[#754f16] shrink-0" />
+            <span><strong className="text-[#18110b]">Trials</strong> · Wrong Boosts Monsters</span>
           </div>
         </div>
 
         {/* Stage Tabs */}
         <div className="mt-5">
-          <div className="text-xs font-bold uppercase tracking-wide text-[#6b4f2a] mb-2 flex items-center gap-2">
-            <GraduationCap className="w-4 h-4 text-[#8f5b12]" />
+          <div className="text-xs font-bold text-[#5d4323] mb-2 flex items-center gap-2">
+            <GraduationCap className="w-4 h-4 text-[#754f16]" />
             <span>Select Education Stage</span>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
@@ -118,14 +118,14 @@ export default function TitleScreen({
                   key={stage.id}
                   type="button"
                   onClick={() => handleStageChange(stage.id)}
-                  className={`text-left px-4 py-2.5 rounded-xl border transition-colors cursor-pointer ${
+                  className={`text-left px-4 py-2.5 rounded-lg border transition-colors cursor-pointer ${
                     active
-                      ? "bg-[#c58b2b] border-[#8c5a10] text-[#1a1106] shadow-sm"
-                      : "bg-[#efe2c6] border-[#d3bb8d] text-[#3a2a17] hover:border-[#b68938]"
+                      ? "bg-[#8e6220] border-[#5f3f10] text-[#faf4e8] shadow-sm"
+                      : "bg-[#eae0cb] border-[#cfb78a] text-[#2e2214] hover:border-[#8c6936]"
                   }`}
                 >
                   <div className="text-sm font-bold">{stage.label}</div>
-                  <div className={`text-xs mt-0.5 ${active ? "text-[#2c1d0b]" : "text-[#6b5335]"}`}>
+                  <div className={`text-xs mt-0.5 ${active ? "text-[#f2e2c2]" : "text-[#634d33]"}`}>
                     {stage.subtitle}
                   </div>
                 </button>
@@ -138,7 +138,7 @@ export default function TitleScreen({
         <div className="mt-4">
           {selection.stage === "school" && (
             <div>
-              <div className="text-xs font-bold uppercase tracking-wide text-[#6b4f2a] mb-2">
+              <div className="text-xs font-bold text-[#5d4323] mb-2">
                 Select Class (1 to 10)
               </div>
               <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
@@ -153,8 +153,8 @@ export default function TitleScreen({
                       }
                       className={`px-3 py-2 rounded-lg text-sm font-semibold border transition-colors whitespace-nowrap cursor-pointer ${
                         active
-                          ? "bg-[#c58b2b] text-[#1a1106] border-[#8c5a10]"
-                          : "bg-[#efe2c6] border-[#d3bb8d] text-[#3a2a17] hover:border-[#b68938]"
+                          ? "bg-[#8e6220] text-[#faf4e8] border-[#5f3f10]"
+                          : "bg-[#eae0cb] border-[#cfb78a] text-[#2e2214] hover:border-[#8c6936]"
                       }`}
                     >
                       {cls}
@@ -168,7 +168,7 @@ export default function TitleScreen({
           {selection.stage === "higher_secondary" && (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
-                <div className="text-xs font-bold uppercase tracking-wide text-[#6b4f2a] mb-2">
+                <div className="text-xs font-bold text-[#5d4323] mb-2">
                   Class
                 </div>
                 <div className="grid grid-cols-2 gap-2">
@@ -183,8 +183,8 @@ export default function TitleScreen({
                         }
                         className={`px-3 py-2.5 rounded-lg text-sm font-semibold border transition-colors whitespace-nowrap cursor-pointer ${
                           active
-                            ? "bg-[#c58b2b] text-[#1a1106] border-[#8c5a10]"
-                            : "bg-[#efe2c6] border-[#d3bb8d] text-[#3a2a17] hover:border-[#b68938]"
+                            ? "bg-[#8e6220] text-[#faf4e8] border-[#5f3f10]"
+                            : "bg-[#eae0cb] border-[#cfb78a] text-[#2e2214] hover:border-[#8c6936]"
                         }`}
                       >
                         {cls}
@@ -194,7 +194,7 @@ export default function TitleScreen({
                 </div>
               </div>
               <div>
-                <div className="text-xs font-bold uppercase tracking-wide text-[#6b4f2a] mb-2">
+                <div className="text-xs font-bold text-[#5d4323] mb-2">
                   Stream
                 </div>
                 <div className="grid grid-cols-1 gap-2">
@@ -209,12 +209,12 @@ export default function TitleScreen({
                         }
                         className={`text-left px-3.5 py-2 rounded-lg border transition-colors cursor-pointer ${
                           active
-                            ? "bg-[#c58b2b] border-[#8c5a10] text-[#1a1106]"
-                            : "bg-[#efe2c6] border-[#d3bb8d] text-[#3a2a17] hover:border-[#b68938]"
+                            ? "bg-[#8e6220] border-[#5f3f10] text-[#faf4e8]"
+                            : "bg-[#eae0cb] border-[#cfb78a] text-[#2e2214] hover:border-[#8c6936]"
                         }`}
                       >
                         <div className="text-sm font-bold">{st.id}</div>
-                        <div className={`text-xs truncate ${active ? "text-[#2c1d0b]" : "text-[#6b5335]"}`}>
+                        <div className={`text-xs truncate ${active ? "text-[#f2e2c2]" : "text-[#634d33]"}`}>
                           {st.subjects}
                         </div>
                       </button>
@@ -227,7 +227,7 @@ export default function TitleScreen({
 
           {selection.stage === "ug" && (
             <div>
-              <div className="text-xs font-bold uppercase tracking-wide text-[#6b4f2a] mb-2">
+              <div className="text-xs font-bold text-[#5d4323] mb-2">
                 Select Degree or Competitive Track
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
@@ -240,14 +240,14 @@ export default function TitleScreen({
                       onClick={() =>
                         onChangeSelection({ ...selection, classOrCourse: course.id })
                       }
-                      className={`text-left px-3.5 py-2 rounded-xl border transition-colors cursor-pointer ${
+                      className={`text-left px-3.5 py-2 rounded-lg border transition-colors cursor-pointer ${
                         active
-                          ? "bg-[#c58b2b] border-[#8c5a10] text-[#1a1106]"
-                          : "bg-[#efe2c6] border-[#d3bb8d] text-[#3a2a17] hover:border-[#b68938]"
+                          ? "bg-[#8e6220] border-[#5f3f10] text-[#faf4e8]"
+                          : "bg-[#eae0cb] border-[#cfb78a] text-[#2e2214] hover:border-[#8c6936]"
                       }`}
                     >
                       <div className="text-sm font-bold">{course.id}</div>
-                      <div className={`text-xs mt-0.5 truncate ${active ? "text-[#2c1d0b]" : "text-[#6b5335]"}`}>
+                      <div className={`text-xs mt-0.5 truncate ${active ? "text-[#f2e2c2]" : "text-[#634d33]"}`}>
                         {course.subjects}
                       </div>
                     </button>
@@ -263,12 +263,12 @@ export default function TitleScreen({
           <div>
             <label
               htmlFor="focus-topic-input"
-              className="block text-xs font-bold uppercase tracking-wide text-[#6b4f2a] mb-1.5"
+              className="block text-xs font-bold text-[#5d4323] mb-1.5"
             >
               Optional Chapter or Focus Topic
             </label>
             <div className="relative">
-              <BookOpen className="w-4 h-4 text-[#7c5c30] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <BookOpen className="w-4 h-4 text-[#754f16] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 id="focus-topic-input"
                 type="text"
@@ -278,7 +278,7 @@ export default function TitleScreen({
                   onChangeSelection({ ...selection, focusTopic: e.target.value })
                 }
                 placeholder="e.g. Fractions, Partnership Accounts, Data Structures..."
-                className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-[#fbf4e4] border border-[#c8ae7d] text-sm text-[#241a10] placeholder:text-[#8c7351] focus:outline-none focus:border-[#8f5b12]"
+                className="w-full pl-10 pr-4 py-2.5 rounded-lg bg-[#fbf6ea] border border-[#bfa373] text-sm text-[#1f1710] placeholder:text-[#846d4c] focus:outline-none focus:border-[#754f16]"
               />
             </div>
           </div>
@@ -287,9 +287,9 @@ export default function TitleScreen({
             type="button"
             onClick={onGenerateAi}
             disabled={aiLoading}
-            className="flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#16314c] hover:bg-[#1e4266] disabled:opacity-60 border border-[#38bdf8]/60 text-[#e0f2fe] text-sm font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className="flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-[#233329] hover:bg-[#2d4235] disabled:opacity-60 border border-[#54755d] text-[#edf3ee] text-sm font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
-            <Sparkles className="w-4 h-4 text-[#38bdf8]" />
+            <Sparkles className="w-4 h-4 text-[#d4a448]" />
             <span>
               {aiLoading ? "Generating Questions..." : "Generate Fresh AI Questions"}
             </span>
@@ -297,25 +297,25 @@ export default function TitleScreen({
         </div>
 
         {aiError && (
-          <div className="mt-3 px-3.5 py-2.5 rounded-lg bg-[#9f2d42]/15 border border-[#9f2d42]/40 text-[#7a1b2d] text-xs font-medium">
+          <div className="mt-3 px-3.5 py-2.5 rounded-lg bg-[#8b2635]/12 border border-[#8b2635]/40 text-[#721b28] text-xs font-medium">
             {aiError}
           </div>
         )}
 
         {/* Active Tuning Summary & Start Action */}
-        <div className="mt-5 pt-4 border-t border-[#d5be90] flex flex-wrap items-center justify-between gap-4">
-          <div className="text-xs text-[#4f3b23] space-y-1">
-            <div className="flex flex-wrap items-center gap-2 font-semibold text-[#241a10]">
-              <Compass className="w-4 h-4 text-[#8f5b12]" />
+        <div className="mt-5 pt-4 border-t border-[#cfb78a] flex flex-wrap items-center justify-between gap-4">
+          <div className="text-xs text-[#453522] space-y-1">
+            <div className="flex flex-wrap items-center gap-2 font-semibold text-[#18110b]">
+              <Compass className="w-4 h-4 text-[#754f16]" />
               <span>{badge}</span>
-              <span aria-hidden="true" className="text-[#a98b58]">·</span>
+              <span aria-hidden="true" className="text-[#9f7b44]">·</span>
               <span>{tuning.tierLabel}</span>
-              <span aria-hidden="true" className="text-[#a98b58]">·</span>
-              <span className="font-mono-num text-[#6a4412]">
+              <span aria-hidden="true" className="text-[#9f7b44]">·</span>
+              <span className="font-mono-num text-[#5d3d12]">
                 Walk {tuning.walkSpeed} / Sprint {tuning.sprintSpeed} m/s · {tuning.quizTimerSec}s quiz timer
               </span>
             </div>
-            <div className="text-[#5c452a]">
+            <div className="text-[#56422b]">
               {aiQuestionsCount > 0
                 ? `${aiQuestionsCount} AI-tailored questions queued ahead of the offline question bank.`
                 : "Built-in offline question bank ready immediately (or generate fresh AI questions above)."}
@@ -325,7 +325,7 @@ export default function TitleScreen({
           <button
             type="button"
             onClick={onStartRun}
-            className="flex items-center gap-2.5 px-7 py-3.5 rounded-xl bg-[#b87b1f] hover:bg-[#a36a14] text-[#fffaf0] font-display text-lg font-bold tracking-wide shadow-lg border border-[#7c4e0b] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className="flex items-center gap-2.5 px-7 py-3 rounded-lg bg-[#8e6220] hover:bg-[#775017] text-[#faf4e8] font-display text-lg font-bold tracking-wide shadow-lg border border-[#57380c] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
             <Play className="w-5 h-5 fill-current" />
             <span>Enter Ancient City</span>
